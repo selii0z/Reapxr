@@ -10,7 +10,7 @@ public final class BotEntityBridgeTest {
     static final Pos P=new Pos(0,0,0);
     record Entity(UUID id,UUID session){}
     static class World implements BotEntityBridge.World<Entity>{
-        Set<Entity> present=new HashSet<>();boolean visible=true,active=true,path=true,failRemove,badIdentity;int shots,moves,stops,reloads,interacts,projections,placements; boolean failProject; UUID failId;
+        Set<Entity> present=new HashSet<>();boolean visible=true,active=true,path=true,failRemove,badIdentity;int shots,moves,stops,reloads,interacts,projections,placements,deactivations; boolean failProject; UUID failId;
         public void project(Entity e,BotMatchRuntime.LifeProjection l)throws IOException{if(failProject)throw new IOException("projection");projections++;}
         public boolean place(Entity e,Pos p){placements++;return path;}
         public Entity create(UUID s,UUID id,int team,Pos p){var e=new Entity(badIdentity?X:id,s);present.add(e);return e;}
@@ -21,6 +21,7 @@ public final class BotEntityBridgeTest {
         public boolean visibleEnemy(Entity e,UUID t){return visible;}
         public boolean navigate(Entity e,Pos p){moves++;return path;}
         public void stop(Entity e){stops++;}
+        public void deactivate(Entity e){deactivations++;stop(e);}
         public void fire(Entity e,UUID t,double error){shots++;}
         public void reload(Entity e){reloads++;}
         public boolean interact(Entity e,String site){interacts++;return true;}
@@ -29,7 +30,25 @@ public final class BotEntityBridgeTest {
     static BotScheduler.Plan action(long tick,Action a,UUID target,double error){return new BotScheduler.Plan(B,new Decision(a,Optional.ofNullable(target),Optional.of(P),Optional.of("site"),error,"test"),tick);}
     interface Attempt{void run()throws Exception;}
     static void rejects(Attempt a)throws Exception{try{a.run();throw new AssertionError("expected refusal");}catch(IllegalStateException|IOException e){check(true);}}
+    static void verifiedStartAndTargetLife()throws Exception{
+        var w=new World();var b=new BotEntityBridge<>(w);b.prepare(S,plan());
+        b.spawn(S,B,P);b.spawn(S,A,P);var lost=b.entity(S,A).orElseThrow();
+        w.present.remove(lost);rejects(()->b.start(S));check(b.observeBot(S,B,1).isEmpty());
+        w.present.add(lost);b.start(S);
+        var alive=new BotMatchRuntime.LifeProjection(Life.ALIVE,100,100,0);
+        var inactive=new BotMatchRuntime.LifeProjection(Life.INACTIVE,0,100,0);
+        b.projectBotLife(S,B,alive);b.spawnReplacement(S,H,X,0,P);
+        b.observeBot(S,B,1);b.executeBot(S,action(1,Action.FIRE,X,3));check(w.shots==0);
+        b.projectBotLife(S,X,alive);b.observeBot(S,B,2);b.executeBot(S,action(2,Action.FIRE,X,3));check(w.shots==1);
+        b.observeBot(S,B,3);b.projectBotLife(S,X,inactive);check(w.deactivations==1);
+        b.executeBot(S,action(3,Action.FIRE,X,3));check(w.shots==1);
+        b.observeBot(S,B,4);b.projectBotLife(S,X,alive);w.present.remove(b.entity(S,X).orElseThrow());
+        rejects(()->b.executeBot(S,action(4,Action.FIRE,X,3)));check(w.shots==1);
+        w.present.add(b.entity(S,X).orElseThrow());int n=w.deactivations;b.freeze(S);check(w.deactivations==n+3);
+        b.cleanup(S);check(w.present.isEmpty());
+    }
     public static void main(String[] args)throws Exception{
+        verifiedStartAndTargetLife();
         var w=new World();var b=new BotEntityBridge<>(w);b.prepare(S,plan());rejects(()->b.spawn(S,H,P));rejects(()->b.spawn(X,B,P));b.spawn(S,B,P);rejects(()->b.spawn(S,B,P));rejects(()->b.start(S));b.spawn(S,A,P);check(w.present.size()==2);check(b.observeBot(S,B,1).isEmpty());b.start(S);check(b.observeBot(S,B,1).isEmpty());var alive=new BotMatchRuntime.LifeProjection(Life.ALIVE,100,100,0);b.projectBotLife(S,B,alive);b.projectBotLife(S,A,alive);check(w.projections==2);b.projectBotLife(S,B,alive);check(w.projections==2);check(b.observeBot(S,B,1).isPresent());b.executeBot(S,action(1,Action.FIRE,H,3));check(w.shots==1);b.executeBot(S,action(1,Action.FIRE,H,3));check(w.shots==1);check(b.observeBot(S,B,1).isEmpty());rejects(()->b.start(S));
         long tick=1;for(var target:List.of(A,B,X)){b.observeBot(S,B,++tick);b.executeBot(S,action(tick,Action.FIRE,target,3));check(w.shots==1);}
         for(double error:new double[]{Double.NaN,0,15,Double.POSITIVE_INFINITY}){b.observeBot(S,B,++tick);b.executeBot(S,action(tick,Action.FIRE,H,error));check(w.shots==1);}
