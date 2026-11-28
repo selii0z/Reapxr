@@ -57,7 +57,7 @@ Les scénarios natifs couvrent quatre parcours avec TaCZ chargé.
 
 - Capture et restauration de l’inventaire vanilla, avec refus d’un curseur occupé et d’une sauvegarde mal formée.
 - Arène Zombies provisoire. Réservation des chunks, entrée avec le kit TaCZ, traversée de la boutique, refus des destinations immergées, première vague terminée avec de vrais dégâts Minecraft. Le scénario vérifie le score des décès NeoForge, le refus des décès annulés ou répétés, la suppression des récompenses vanilla, la restauration des objets et la libération des chunks.
-- Dégâts reçus par une escouade Zombies. Des attaques Minecraft vérifient le rejet d’un zombie extérieur, l’absorption, la mise à terre, la réanimation, le passage en spectateur et la restauration des deux joueurs.
+- Combat d’une escouade Zombies. Des projectiles TaCZ créés côté serveur après téléportation vérifient la collision, la cohérence de l’arme, le blocage des tirs à travers la limite de l’arène et le score après un impact amélioré. Des attaques Minecraft vérifient aussi l’absorption, la mise à terre, la réanimation, le passage en spectateur et la restauration des deux joueurs.
 - Préparation du kit Battle Royale et validation de sa réserve de munitions avec l’API TaCZ.
 
-Les scénarios construisent leurs propres ports de test. Le bootstrap de diagnostic laisse les parties désactivées. Le raccordement au serveur de jeu et les protections Curios restent à valider. Le scénario de vague utilise des dégâts Minecraft directs. Les tirs TaCZ en partie et la compatibilité avec le modpack AllTheMons complet restent à tester.
+Les scénarios construisent leurs propres ports de test. Le bootstrap de diagnostic laisse les parties désactivées. Le raccordement au serveur de jeu et les protections Curios restent à valider. Le scénario de vague utilise des dégâts Minecraft directs. Le déclenchement des tirs depuis un client connecté et la compatibilité avec le modpack AllTheMons complet restent à tester.

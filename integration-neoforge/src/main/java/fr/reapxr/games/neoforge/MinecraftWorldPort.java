@@ -58,6 +58,8 @@ public final class MinecraftWorldPort implements ServerMatchLifecycle.WorldPort 
             if(!player.teleportTo(d.level(),d.x(),d.y(),d.z(),Set.of(),d.yaw(),d.pitch()))throw new IOException("Teleport refused");
         });
         if(player.serverLevel()!=d.level()||player.distanceToSqr(d.x(),d.y(),d.z())>0.01)throw new IOException("Teleport not confirmed");
+        // TaCZ interpolates from the previous position when creating a projectile in this tick.
+        player.setOldPosAndRot();
     }
     public boolean restoreAndPersist(UUID id,byte[] payload)throws IOException{
         var p=server.getPlayerList().getPlayer(id);if(p==null)return false;

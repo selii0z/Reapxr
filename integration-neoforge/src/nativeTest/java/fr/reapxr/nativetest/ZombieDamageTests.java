@@ -1,11 +1,17 @@
 package fr.reapxr.nativetest;
 
+import com.tacz.guns.api.TimelessAPI;
+import com.tacz.guns.api.event.common.EntityHurtByGunEvent;
+import com.tacz.guns.api.entity.IGunOperator;
+import com.tacz.guns.api.item.IGun;
+import com.tacz.guns.entity.EntityKineticBullet;
 import fr.reapxr.games.core.ArenaDefinition.Block;
 import fr.reapxr.games.core.ArenaDefinition.Bounds;
 import fr.reapxr.games.core.SurvivalSnapshotStore;
 import fr.reapxr.games.neoforge.MinecraftModSlotRegistry;
 import fr.reapxr.games.neoforge.MinecraftPlayerSnapshot;
 import fr.reapxr.games.neoforge.MinecraftSurvivalState;
+import fr.reapxr.games.neoforge.TaCZNativeHooks;
 import fr.reapxr.games.neoforge.ZombieArenaInfrastructure;
 import fr.reapxr.games.neoforge.ZombieChunkTickets;
 import fr.reapxr.games.neoforge.ZombieMinecraftArena;
@@ -38,9 +44,12 @@ import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.monster.Zombie;
@@ -49,6 +58,8 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.AABB;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -136,6 +147,8 @@ public final class ZombieDamageTests {
         Consumer<LivingIncomingDamageEvent> guard = damage::guardIncoming;
         bus.addListener(guard);
         damage.register(bus);
+        var gunHooks = new TaCZNativeHooks(ignored -> null, candidate -> candidate == server ? damage : null);
+        gunHooks.register(bus);
         var now = Instant.now();
         var date = LocalDate.now();
         var lead = victim.getUUID();
@@ -149,8 +162,10 @@ public final class ZombieDamageTests {
                 factory.combat.enable();
                 test.assertTrue(runtime.wave(lead), "Could not start first wave");
                 runtime.tick(now, date);
-                var mob = level.getEntitiesOfClass(Zombie.class,
-                        new AABB(enemySpawn)).stream().findFirst().orElseThrow();
+                var mob = zombieAt(level, enemySpawn);
+                checkGunfire(test, level, session, world, victim, mob);
+                runtime.tick(now, date);
+                mob = zombieAt(level, enemySpawn);
                 var outsider = EntityType.ZOMBIE.create(level);
                 test.assertTrue(outsider != null, "Could not create an unrelated zombie");
                 outsider.moveTo(enemySpawn.getX() + .5, enemySpawn.getY(), enemySpawn.getZ() + .5, 0, 0);
@@ -196,8 +211,104 @@ public final class ZombieDamageTests {
             test.succeed();
         } finally {
             runtime.abortAll(now, date);
+            bus.unregister(gunHooks);
             bus.unregister(damage);
             bus.unregister(guard);
+        }
+    }
+
+    private static Zombie zombieAt(ServerLevel level, BlockPos spawn) {
+        return level.getEntitiesOfClass(Zombie.class, new AABB(spawn)).stream().findFirst().orElseThrow();
+    }
+
+    private static void checkGunfire(GameTestHelper test, ServerLevel level, ZombieSession session,
+                                     String world, ServerPlayer shooter, Zombie mob) {
+        var operator = IGunOperator.fromLivingEntity(shooter);
+        operator.draw(shooter::getMainHandItem);
+        test.assertTrue(operator.getCacheProperty() != null, "TaCZ draw did not initialize projectile properties");
+        var gun = IGun.getIGunOrNull(shooter.getMainHandItem());
+        var gunId = gun.getGunId(shooter.getMainHandItem());
+        test.assertTrue(session.effects().pack(session.id(), world, shooter.getUUID(), gunId.toString(),
+                true, ZombieShopRules.PACK_MULTIPLIER), "Could not stage a test upgrade");
+        var outsider = EntityType.ZOMBIE.create(level);
+        test.assertTrue(outsider != null, "Missing outside test target");
+        outsider.setNoAi(true);
+        outsider.moveTo(shooter.getX(), shooter.getY(), shooter.getZ() - 3, 0, 0);
+        test.assertTrue(level.addFreshEntity(outsider), "Could not spawn outside test target");
+
+        var probe = new ShotProbe();
+        var bus = NeoForge.EVENT_BUS;
+        bus.register(probe);
+        try {
+            shootAt(level, shooter, outsider);
+            test.assertTrue(probe.impacts == 1 && probe.target == outsider && probe.canceled && outsider.getHealth() == outsider.getMaxHealth(),
+                    "A TaCZ projectile crossed the arena boundary");
+            probe.substituteGun = true;
+            shootAt(level, shooter, mob);
+            test.assertTrue(probe.impacts == 2 && probe.target == mob && probe.canceled && mob.getHealth() == mob.getMaxHealth(),
+                    "A mismatched gun ID reached the target");
+            probe.substituteGun = false;
+
+            var start = shooter.position();
+            shooter.setPos(start.add(0, 0, 5));
+            shooter.setOldPosAndRot();
+            shootAt(level, shooter, mob);
+            test.assertTrue(probe.impacts == 3 && probe.target == mob && probe.canceled && mob.getHealth() == mob.getMaxHealth(),
+                    "A player outside the arena damaged its zombie");
+            shooter.setPos(start);
+            shooter.setOldPosAndRot();
+
+            mob.setHealth(1);
+            shootAt(level, shooter, mob);
+            test.assertTrue(probe.impacts == 4 && probe.target == mob && !probe.canceled && probe.base > 0
+                    && Math.abs(probe.adjusted - probe.base * ZombieShopRules.PACK_MULTIPLIER) < .001f,
+                    "Arena projectile did not receive exactly one upgrade");
+            test.assertTrue(mob.isDeadOrDying() && session.hud(shooter.getUUID()).orElseThrow().wave().points() == 100,
+                    "TaCZ impact did not score a zombie kill");
+        } finally {
+            bus.unregister(probe);
+            outsider.discard();
+        }
+    }
+
+    private static void shootAt(ServerLevel level, ServerPlayer shooter, Zombie target) {
+        var stack = shooter.getMainHandItem();
+        var gun = IGun.getIGunOrNull(stack);
+        var gunId = gun.getGunId(stack);
+        var data = TimelessAPI.getCommonGunIndex(gunId).orElseThrow().getGunData();
+        var bullet = new EntityKineticBullet(level, shooter, stack, data.getAmmoId(), gunId,
+                gun.getGunDisplayId(stack), false, data, data.getBulletData());
+        var trajectory = target.getBoundingBox().getCenter().subtract(bullet.position());
+        if (trajectory.lengthSqr() > 36) {
+            throw new IllegalStateException("TaCZ projectile origin differs from the muzzle: " + bullet.position());
+        }
+        bullet.setDeltaMovement(trajectory.scale(1.1));
+        if (!level.addFreshEntity(bullet)) throw new IllegalStateException("Could not spawn the TaCZ projectile");
+        try {
+            bullet.tick();
+        } finally {
+            bullet.discard();
+        }
+    }
+
+    public static final class ShotProbe {
+        private Entity target;
+        private int impacts;
+        private float base, adjusted;
+        private boolean canceled, substituteGun;
+
+        @SubscribeEvent(priority = EventPriority.HIGH)
+        public void beforeHit(EntityHurtByGunEvent.Pre event) {
+            base = event.getBaseAmount();
+            if (substituteGun) event.setGunId(ResourceLocation.parse("tacz:m4a1"));
+        }
+
+        @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
+        public void afterHit(EntityHurtByGunEvent.Pre event) {
+            impacts++;
+            target = event.getHurtEntity();
+            canceled = event.isCanceled();
+            adjusted = event.getBaseAmount();
         }
     }
 

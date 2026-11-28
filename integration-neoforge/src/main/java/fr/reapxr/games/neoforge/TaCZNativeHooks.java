@@ -6,14 +6,16 @@ import com.tacz.guns.api.item.IGun;
 import fr.reapxr.games.core.MilitaryMatchController;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.Entity;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.LogicalSide;
 import java.time.LocalDate;
 import java.util.UUID;
 import java.util.Objects;
 import java.util.function.Function;
 
-/** Candidate native hook for the inspected TaCZ 1.2.0 API. Not yet compiled against NeoForge.
+/** Native combat hook for the TaCZ 1.2.0 API.
  * Register only when TaCZ is present and the native world adapter is ready.
  * Binding must remain installed through cleanup until all participants have left the arena. */
 public final class TaCZNativeHooks {
@@ -30,11 +32,12 @@ public final class TaCZNativeHooks {
     private final Function<MinecraftServer,ZombieMinecraftDamage> zombies;
     public TaCZNativeHooks(Function<MinecraftServer, Binding> bindings){this(bindings,s->null);}
     public TaCZNativeHooks(Function<MinecraftServer, Binding> bindings,Function<MinecraftServer,ZombieMinecraftDamage> zombies){this.bindings=Objects.requireNonNull(bindings);this.zombies=Objects.requireNonNull(zombies);}
-    public void register(IEventBus bus){bus.addListener(this::onFire);bus.addListener(this::onHit);}
+    public void register(IEventBus bus){bus.register(this);}
     private Binding lookup(Entity e){if(e==null||e.getServer()==null)return null;return bindings.apply(e.getServer());}
     private static UUID uuid(Entity e){return e==null?null:e.getUUID();}
     private static String world(Entity e){return e==null?null:e.level().dimension().location().toString();}
-    private void onFire(GunFirePostEvent event){
+    @SubscribeEvent
+    public void onFire(GunFirePostEvent event){
         if(event.getLogicalSide()!=LogicalSide.SERVER)return;
         var shooter=event.getShooter();var binding=lookup(shooter);if(binding==null)return;
         try{
@@ -42,7 +45,8 @@ public final class TaCZNativeHooks {
             if(gun!=null&&!MinecraftRoyaleBodies.isBody(shooter))binding.controller().shot(uuid(shooter),world(shooter),gun.getGunId(stack).toString());
         }catch(Exception e){binding.fail(e);}
     }
-    private void onHit(EntityHurtByGunEvent.Pre event){
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onHit(EntityHurtByGunEvent.Pre event){
         if(event.getLogicalSide()!=LogicalSide.SERVER||event.isCanceled())return;
         var context=event.getHurtEntity()!=null?event.getHurtEntity():event.getAttacker();
         try{if(context!=null&&context.getServer()!=null){var z=zombies.apply(context.getServer());if(z!=null&&z.gun(event))return;}}catch(RuntimeException ex){event.setCanceled(true);return;}

@@ -12,6 +12,7 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import com.tacz.guns.api.event.common.EntityHurtByGunEvent;
+import com.tacz.guns.entity.EntityKineticBullet;
 import java.util.Objects;
 import static fr.reapxr.games.zombies.ZombieDamageRouter.Route;
 
@@ -49,7 +50,12 @@ public final class ZombieMinecraftDamage {
         Entity endpoint = t != null ? t : a != null ? a : b;
         if(endpoint==null||!authority.applies(endpoint)||!scoped(a)&&!scoped(t)&&!scoped(b))return false;
         try{
-            if(event.getGunId()==null||t==null||!source(a,b)||a.level()!=t.level()){event.setCanceled(true);return true;}
+            if (!(b instanceof EntityKineticBullet bullet) || event.getGunId() == null || t == null
+                    || !event.getGunId().equals(bullet.getGunId()) || !source(a, bullet)
+                    || a.level() != t.level()) {
+                event.setCanceled(true);
+                return true;
+            }
             var amount=router.gun(p(a),z(t),event.getGunId().toString(),event.getBaseAmount());
             if(amount.isEmpty())event.setCanceled(true);else event.setBaseAmount((float)amount.getAsDouble());
         }catch(RuntimeException ex){event.setCanceled(true);}
