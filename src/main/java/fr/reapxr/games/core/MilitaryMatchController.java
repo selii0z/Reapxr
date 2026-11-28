@@ -125,7 +125,7 @@ public final class MilitaryMatchController implements GamesLobby.Launcher {
     private Run require(UUID id){thread();if(run==null||!Objects.equals(run.id,id))throw new IllegalStateException("Stale session");return run;}
     private boolean running(){return !faulty&&run!=null&&lifecycle.active().filter(s->s.phase()==GameCoordinator.Phase.RUNNING).isPresent()&&!run.finished();}
     @Override public UUID launch(GamesLobby.Plan plan)throws IOException{
-        thread();Objects.requireNonNull(plan);if(!available())throw new IllegalStateException("Server unavailable");validate(plan);var policy=administration.policy();if(!policy.enabled().contains(plan.settings().mode())||plan.settings().fighters()>policy.maxFighters()||plan.settings().fighters()-plan.humans().size()>policy.maxBots())throw new IllegalStateException("Server policy rejects launch");run=new Run(plan,introTicks,calendar.forMatch(plan.settings().variant()),administration.xpPercent());
+        thread();Objects.requireNonNull(plan);if(!available())throw new IllegalStateException("Server unavailable");validate(plan);if(plan.mapId()!=null&&catalog().stream().noneMatch(a->a.id().equals(plan.mapId())&&a.available()&&a.variants().contains(plan.settings().variant())&&plan.settings().fighters()>=a.min()&&plan.settings().fighters()<=a.max()))throw new IllegalStateException("Selected map unavailable");var policy=administration.policy();if(!policy.enabled().contains(plan.settings().mode())||plan.settings().fighters()>policy.maxFighters()||plan.settings().fighters()-plan.humans().size()>policy.maxBots())throw new IllegalStateException("Server policy rejects launch");run=new Run(plan,introTicks,calendar.forMatch(plan.settings().variant()),administration.xpPercent());
         try{return lifecycle.prepare(plan.settings().mode(),plan.humans()).id();}
         catch(IOException|RuntimeException e){if(lifecycle.active().isEmpty())run=null;else faulty=true;throw e;}
     }
@@ -136,7 +136,7 @@ public final class MilitaryMatchController implements GamesLobby.Launcher {
         if(ids.size()!=p.settings().fighters()||humans.isEmpty()||!humans.equals(p.humans()))throw new IllegalArgumentException("Roster mismatch");
     }
     private void prepareRun(GameCoordinator.Session s)throws IOException{
-        Run r=run;r.id=s.id();var promoted=new HashSet<>(featured);promoted.addAll(r.event.featured());var a=maps.prepare(s,r.plan.settings().variant(),r.plan.settings().fighters(),promoted,random);r.map=a.map().id();port.configure(r.id,r.plan,a.map());port.prepare(s);
+        Run r=run;r.id=s.id();var promoted=new HashSet<>(featured);promoted.addAll(r.event.featured());var a=maps.prepare(s,r.plan.settings().variant(),r.plan.settings().fighters(),promoted,random,r.plan.mapId());r.map=a.map().id();port.configure(r.id,r.plan,a.map());port.prepare(s);
         if(r.plan.settings().variant()==MapRotation.Variant.BR){
             var spawns=Map.copyOf(port.royaleSpawns(r.id,r.plan,a.map()));var b=a.map().bounds();
             if(spawns.size()!=r.plan.royale().size()||new HashSet<>(spawns.values()).size()!=spawns.size()||spawns.values().stream().anyMatch(p->p.x()<b.min().x()||p.x()>b.max().x()||p.z()<b.min().z()||p.z()>b.max().z()))throw new IOException("Invalid BR spawns");
