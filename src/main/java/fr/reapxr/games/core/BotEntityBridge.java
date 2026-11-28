@@ -18,6 +18,8 @@ public final class BotEntityBridge<E> implements BotMatchRuntime.Port {
         boolean visibleEnemy(E entity,UUID target);
         boolean navigate(E entity,BotBrain.Pos destination)throws IOException;
         void stop(E entity);
+        /** Freeze navigation and weapon activity before cleanup; retry-safe. */
+        default void deactivate(E entity)throws IOException {stop(entity);}
         void fire(E entity,UUID target,double error)throws IOException;
         void reload(E entity)throws IOException;
         boolean interact(E entity,String site)throws IOException;
@@ -70,16 +72,25 @@ public final class BotEntityBridge<E> implements BotMatchRuntime.Port {
         if(!absent.equals(replacements.get(id)))throw new IllegalStateException("Foreign replacement");
         var members=new HashMap<>(roster);members.remove(id);roster=Map.copyOf(members);
         retired.add(id);observed.remove(id);lastObserved.remove(id);lives.remove(id);
-        E entity=entities.get(id);if(entity!=null){world.stop(entity);world.remove(entity,s,id);entities.remove(id);}
+        E entity=entities.get(id);if(entity!=null){world.deactivate(entity);world.remove(entity,s,id);entities.remove(id);}
         replacements.remove(id);
     }
-    public void start(UUID s){require(s);if(started||entities.size()!=roster.values().stream().filter(Member::bot).count())throw new IllegalStateException("Incomplete bots");started=true;running=true;}
+    public void start(UUID s){
+        require(s);if(started||entities.size()!=roster.values().stream().filter(Member::bot).count())throw new IllegalStateException("Incomplete bots");
+        for(var member:roster.values())if(member.bot){E e=entities.get(member.id);if(e==null||!world.valid(e,s,member.id))throw new IllegalStateException("Unverified bot at start");}
+        started=true;running=true;
+    }
     public Optional<E> entity(UUID s,UUID id){require(s);return roster.containsKey(id)?Optional.ofNullable(entities.get(id)):Optional.empty();}
     private E checked(UUID id)throws IOException{E e=entities.get(id);if(e!=null&&!world.valid(e,session,id))throw new IOException("Lost or foreign bot "+id);return e;}
-    private boolean enemy(UUID actor,UUID other){var a=roster.get(actor);var b=roster.get(other);return a!=null&&b!=null&&!actor.equals(other)&&(a.team<0||a.team!=b.team);}
+    private boolean enemy(UUID actor,UUID other)throws IOException{
+        var a=roster.get(actor);var b=roster.get(other);
+        if(a==null||b==null||actor.equals(other)||(a.team>=0&&a.team==b.team))return false;
+        if(!b.bot)return true; // Native visibility verifies current human identity and life.
+        var life=lives.get(other);return life!=null&&life.visible()&&checked(other)!=null;
+    }
     @Override public void projectBotLife(UUID s,UUID id,BotMatchRuntime.LifeProjection life)throws IOException{
         require(s);Objects.requireNonNull(life);if(!running||!roster.containsKey(id))throw new IllegalStateException("Bot session inactive");E e=checked(id);if(e==null)throw new IOException("Missing bot");
-        if(!life.equals(lives.get(id))){observed.remove(id);lives.remove(id);if(!life.canFight())world.stop(e);world.project(e,life);lives.put(id,life);}
+        if(!life.equals(lives.get(id))){observed.remove(id);lives.remove(id);if(!life.canFight())world.deactivate(e);world.project(e,life);lives.put(id,life);}
     }
     /** Only inactive arena bots can move to a separately validated spawn candidate. */
     public boolean placeBot(UUID s,UUID id,BotBrain.Pos destination)throws IOException{
@@ -103,7 +114,7 @@ public final class BotEntityBridge<E> implements BotMatchRuntime.Port {
     }
     @Override public void idleBot(UUID s,UUID id) throws IOException {suspend(s,id);}
     public void suspend(UUID s,UUID id)throws IOException{require(s);observed.remove(id);E e=checked(id);if(e!=null)world.stop(e);}
-    public void freeze(UUID s)throws IOException{require(s);running=false;observed.clear();IOException failure=null;for(UUID id:entities.keySet()){try{world.stop(checked(id));}catch(IOException ex){if(failure==null)failure=ex;else failure.addSuppressed(ex);}}if(failure!=null)throw failure;}
+    public void freeze(UUID s)throws IOException{require(s);running=false;observed.clear();IOException failure=null;for(UUID id:entities.keySet()){try{world.deactivate(checked(id));}catch(IOException ex){if(failure==null)failure=ex;else failure.addSuppressed(ex);}}if(failure!=null)throw failure;}
     /** Idempotent retry: retain only handles whose removal was not confirmed. */
     public void cleanup(UUID s)throws IOException{
         thread();if(session==null)return;require(s);running=false;observed.clear();IOException failure=null;
