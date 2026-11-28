@@ -9,13 +9,16 @@ import java.util.*;
  * Separate directions: no server state, sender UUID, score, or XP accepted in a request. */
 public final class GamesWire {
     private GamesWire(){}
-    public static final int VERSION=12, MAX_REQUEST=8192, MAX_RESPONSE=65536;
+    public static final int VERSION=13, MAX_REQUEST=8192, MAX_RESPONSE=65536;
     private static final int MAGIC=0x464F3430;
     public sealed interface Request permits Open,Configure,ChooseSide,Launch,Ping,MenuOpen,MenuClick,EditorRequest,ReportOpen,ArenaAction {}
     public record Open() implements Request {}
     public record Configure(UUID token,long revision,GamesLobby.Settings settings) implements Request {}
     public record ChooseSide(UUID token,long revision,ArenaMatch.Side side) implements Request {}
-    public record Launch(UUID token,long revision) implements Request {}
+    public record Launch(UUID token,long revision,String mapId) implements Request {
+        public Launch(UUID token,long revision){this(token,revision,null);}
+        public Launch{GamesLobby.validateMapId(mapId);}
+    }
     public record Ping(UUID session,RoyaleTactics.Kind kind,ArenaDefinition.Block location) implements Request {}
     public record MenuOpen(MilitaryMenus.Section section) implements Request {}
     public record MenuClick(long revision,int row) implements Request {}
@@ -55,10 +58,10 @@ public final class GamesWire {
         catch(IllegalArgumentException|NullPointerException e){throw new IOException("Invalid payload",e);}
     }
     public static byte[] encodeRequest(Request r)throws IOException{return encode(1,MAX_REQUEST,(o,unused)->{
-        switch(r){case Open ignored->o.writeByte(1);case Configure c->{o.writeByte(2);token(o,c.token,c.revision);settings(o,c.settings);}case ChooseSide s->{o.writeByte(3);token(o,s.token,s.revision);en(o,s.side);}case Launch l->{o.writeByte(4);token(o,l.token,l.revision);}case Ping p->{o.writeByte(5);uuid(o,p.session);en(o,p.kind);block(o,p.location);}case MenuOpen m->{o.writeByte(6);en(o,m.section);}case MenuClick m->{o.writeByte(7);o.writeLong(nonnegative(m.revision));o.writeInt(m.row);}case EditorRequest a->{o.writeByte(8);en(o,a.action);opt(o,a.token,GamesWire::uuid);o.writeLong(nonnegative(a.revision));text(o,a.arguments);}case ReportOpen r2->{o.writeByte(9);o.writeLong(r2.sequence);}case ArenaAction a->{o.writeByte(10);uuid(o,a.session);o.writeLong(a.tick);o.writeInt(a.deaths);en(o,a.kind);opt(o,a.bonus,GamesWire::en);}}
+        switch(r){case Open ignored->o.writeByte(1);case Configure c->{o.writeByte(2);token(o,c.token,c.revision);settings(o,c.settings);}case ChooseSide s->{o.writeByte(3);token(o,s.token,s.revision);en(o,s.side);}case Launch l->{o.writeByte(4);token(o,l.token,l.revision);opt(o,l.mapId,GamesWire::text);}case Ping p->{o.writeByte(5);uuid(o,p.session);en(o,p.kind);block(o,p.location);}case MenuOpen m->{o.writeByte(6);en(o,m.section);}case MenuClick m->{o.writeByte(7);o.writeLong(nonnegative(m.revision));o.writeInt(m.row);}case EditorRequest a->{o.writeByte(8);en(o,a.action);opt(o,a.token,GamesWire::uuid);o.writeLong(nonnegative(a.revision));text(o,a.arguments);}case ReportOpen r2->{o.writeByte(9);o.writeLong(r2.sequence);}case ArenaAction a->{o.writeByte(10);uuid(o,a.session);o.writeLong(a.tick);o.writeInt(a.deaths);en(o,a.kind);opt(o,a.bonus,GamesWire::en);}}
     });}
     public static Request decodeRequest(byte[] b)throws IOException{return decode(b,1,MAX_REQUEST,i->switch(i.readUnsignedByte()){
-        case 1->new Open();case 2->new Configure(uuid(i),nonnegative(i.readLong()),settings(i));case 3->new ChooseSide(uuid(i),nonnegative(i.readLong()),en(i,ArenaMatch.Side.class));case 4->new Launch(uuid(i),nonnegative(i.readLong()));case 5->new Ping(uuid(i),en(i,RoyaleTactics.Kind.class),block(i));case 6->new MenuOpen(en(i,MilitaryMenus.Section.class));case 7->new MenuClick(nonnegative(i.readLong()),i.readInt());case 8->new EditorRequest(en(i,ArenaEditorMenus.Action.class),opt(i,GamesWire::uuid),nonnegative(i.readLong()),text(i));case 9->new ReportOpen(i.readLong());case 10->new ArenaAction(uuid(i),i.readLong(),i.readInt(),en(i,ArenaActionKind.class),opt(i,r->en(r,KillstreakTracker.Bonus.class)));default->throw new IOException("Unknown request");});}
+        case 1->new Open();case 2->new Configure(uuid(i),nonnegative(i.readLong()),settings(i));case 3->new ChooseSide(uuid(i),nonnegative(i.readLong()),en(i,ArenaMatch.Side.class));case 4->new Launch(uuid(i),nonnegative(i.readLong()),opt(i,GamesWire::text));case 5->new Ping(uuid(i),en(i,RoyaleTactics.Kind.class),block(i));case 6->new MenuOpen(en(i,MilitaryMenus.Section.class));case 7->new MenuClick(nonnegative(i.readLong()),i.readInt());case 8->new EditorRequest(en(i,ArenaEditorMenus.Action.class),opt(i,GamesWire::uuid),nonnegative(i.readLong()),text(i));case 9->new ReportOpen(i.readLong());case 10->new ArenaAction(uuid(i),i.readLong(),i.readInt(),en(i,ArenaActionKind.class),opt(i,r->en(r,KillstreakTracker.Bonus.class)));default->throw new IOException("Unknown request");});}
     public static byte[] encodeResponse(Envelope e)throws IOException{return encode(2,MAX_RESPONSE,(o,unused)->{o.writeLong(e.sequence);switch(e.message){
         case Lobby l->{o.writeByte(1);lobby(o,l.view);}case Started s->{o.writeByte(2);uuid(o,s.session);}case Rejected r->{o.writeByte(3);en(o,r.error);}case Hud h->{o.writeByte(4);uuid(o,h.session);hud(o,h.view);o.writeByte(h.feedback.flashTicks());o.writeByte(h.feedback.stunTicks());o.writeByte(h.feedback.fireTicks());intel(o,h.intel);}case ClearHud ignored->o.writeByte(5);case Tactical t->{o.writeByte(6);uuid(o,t.session);tactical(o,t.view);}case Menu m->{o.writeByte(7);menu(o,m.page);}case Editor a->{o.writeByte(8);var v=a.view;opt(o,v.token(),GamesWire::uuid);o.writeLong(v.revision());text(o,v.title());list(o,v.lines(),24,GamesWire::text);list(o,v.issues(),16,GamesWire::text);}case ResultReady r->{o.writeByte(9);uuid(o,r.session);o.writeLong(r.sequence);}case ClassWindow w->{o.writeByte(10);opt(o,w.session,GamesWire::uuid);}case ActionAccepted ignored->o.writeByte(11); }
     });}
