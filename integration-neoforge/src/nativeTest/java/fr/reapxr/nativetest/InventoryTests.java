@@ -34,7 +34,8 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("reapxr_native_tests")
 @PrefixGameTestTemplate(false)
 public final class InventoryTests {
-    public InventoryTests() {
+    public InventoryTests(net.neoforged.bus.api.IEventBus modBus) {
+        PvpTestEntities.register(modBus);
         if (Boolean.getBoolean("reapxr.zombies.trial")) new ZombieTrial().register();
         if (Boolean.getBoolean("reapxr.pvp.terrain")) new PvpTerrainTests().register();
     }
@@ -79,7 +80,10 @@ public final class InventoryTests {
     }
 
     static ServerPlayer connectedPlayer(GameTestHelper helper, GameProfile profile) {
-        var level = helper.getLevel();
+        return connectedPlayer(helper.getLevel(), profile);
+    }
+
+    static ServerPlayer connectedPlayer(net.minecraft.server.level.ServerLevel level, GameProfile profile) {
         var client = ClientInformation.createDefault();
         var player = new ServerPlayer(level.getServer(), level, profile, client);
         var connection = new Connection(PacketFlow.SERVERBOUND);
