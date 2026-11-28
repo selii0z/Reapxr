@@ -117,6 +117,11 @@ public final class ZombieRun {
     public boolean ownsZombie(UUID entity,long spawnToken) {
         Spawn s=active.get(entity);return phase==Phase.FIGHT&&s!=null&&s.token()==spawnToken;
     }
+    /** Server-only immutable snapshots for arena-scoped power effects. */
+    Map<UUID,Spawn> activeSpawns() { return Map.copyOf(active); }
+    List<UUID> combatants() {
+        return players.keySet().stream().filter(id->canInteract(id,false,true)).toList();
+    }
     public boolean lost(UUID entity,long spawnToken) {
         Spawn s=active.get(entity); if(phase!=Phase.FIGHT||s==null||s.token()!=spawnToken)return false;
         active.remove(entity); retries.addLast(s); return true;
