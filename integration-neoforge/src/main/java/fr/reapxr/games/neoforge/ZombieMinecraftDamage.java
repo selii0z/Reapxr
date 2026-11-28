@@ -9,11 +9,13 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import com.tacz.guns.api.event.common.EntityHurtByGunEvent;
 import java.util.Objects;
 import static fr.reapxr.games.zombies.ZombieDamageRouter.Route;
 
-/** Candidate, NOT compiled. Inject the same instance into both native damage guards and register
+/** Inject the same instance into both native damage guards and register
  * finalDamage exactly once. Keep installed during cleanup; do not activate without a complete Host. */
 public final class ZombieMinecraftDamage {
     private final ZombieServerRuntime runtime;
@@ -23,29 +25,39 @@ public final class ZombieMinecraftDamage {
     public ZombieMinecraftDamage(ZombieServerRuntime runtime,ZombieNativeAuthority authority,ZombieMinecraftLife life){
         this.runtime=Objects.requireNonNull(runtime);this.authority=Objects.requireNonNull(authority);this.router=authority.router(runtime);this.life=Objects.requireNonNull(life);
     }
-    public void register(IEventBus bus){bus.addListener(EventPriority.LOWEST,this::finalDamage);}
+    public void register(IEventBus bus){bus.register(this);}
     private boolean scoped(Entity e){return e!=null&&(e instanceof ServerPlayer p&&authority.member(p.getUUID())||e.getTags().contains("reapxr.zombie"));}
     private ZombieArenaAccess.Player p(Entity e){return e instanceof ServerPlayer p?authority.player(p):null;}
     private ZombieArenaAccess.Zombie z(Entity e){return e instanceof LivingEntity l?authority.zombie(l):null;}
     private boolean source(Entity a,Entity direct){return a!=null&&direct!=null&&a.level()==direct.level()&&(a==direct||direct instanceof Projectile projectile&&projectile.getOwner()==a);}
     public Route route(DamageSource src,LivingEntity target){
+        if(!authority.applies(target))return Route.OTHER;
         var a=src.getEntity();var direct=src.getDirectEntity();boolean managed=scoped(a)||scoped(direct)||scoped(target);
         if(!managed)return Route.OTHER;
         try{return router.route(true,p(a),z(a),p(target),z(target),source(a,direct)&&a.level()==target.level());}catch(RuntimeException ex){return Route.DENY;}
     }
+    /** True when the common arena guard should apply the Zombies decision. */
+    public boolean guardIncoming(LivingIncomingDamageEvent event) {
+        if (event.isCanceled()) return true;
+        var decision = route(event.getSource(), event.getEntity());
+        if (decision == Route.DENY) event.setCanceled(true);
+        return decision != Route.OTHER;
+    }
     /** True if this event is owned by Zombies (including denied attempts). */
     public boolean gun(EntityHurtByGunEvent.Pre event){
         var a=event.getAttacker();var t=event.getHurtEntity();var b=event.getBullet();
-        if(!scoped(a)&&!scoped(t)&&!scoped(b))return false;
+        Entity endpoint = t != null ? t : a != null ? a : b;
+        if(endpoint==null||!authority.applies(endpoint)||!scoped(a)&&!scoped(t)&&!scoped(b))return false;
         try{
-            if(event.getGunId()==null||!source(a,b)||t==null||a.level()!=t.level()){event.setCanceled(true);return true;}
+            if(event.getGunId()==null||t==null||!source(a,b)||a.level()!=t.level()){event.setCanceled(true);return true;}
             var amount=router.gun(p(a),z(t),event.getGunId().toString(),event.getBaseAmount());
             if(amount.isEmpty())event.setCanceled(true);else event.setBaseAmount((float)amount.getAsDouble());
         }catch(RuntimeException ex){event.setCanceled(true);}
         return true;
     }
-    private void finalDamage(LivingDamageEvent.Pre event){
-        if(!(event.getEntity() instanceof ServerPlayer victim)||!scoped(victim))return;
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void finalDamage(LivingDamageEvent.Pre event){
+        if(!(event.getEntity() instanceof ServerPlayer victim)||!authority.applies(victim)||!scoped(victim))return;
         float amount=event.getNewDamage();event.setNewDamage(0); // fail closed before any domain mutation
         try{
             if(route(event.getSource(),victim)!=Route.ZOMBIE_TO_PLAYER)return;

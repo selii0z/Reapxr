@@ -71,7 +71,13 @@ public final class ArenaProtectionHooks {
     private void explode(ExplosionEvent.Detonate e){if(e.getLevel() instanceof ServerLevel l&&!gate(l).allowWorldMutation(world(l)))e.getAffectedBlocks().clear();}
     private void damage(LivingIncomingDamageEvent e){if(!(e.getEntity().level() instanceof ServerLevel l))return;
         if(e.isCanceled())return;
-        try{var z=zombies.apply(l.getServer());if(z!=null){var route=z.route(e.getSource(),e.getEntity());if(route!=fr.reapxr.games.zombies.ZombieDamageRouter.Route.OTHER){if(route==fr.reapxr.games.zombies.ZombieDamageRouter.Route.DENY)e.setCanceled(true);return;}}}catch(RuntimeException ex){e.setCanceled(true);return;}
+        try {
+            var z = zombies.apply(l.getServer());
+            if (z != null && z.guardIncoming(e)) return;
+        } catch (RuntimeException ex) {
+            e.setCanceled(true);
+            return;
+        }
         var actor=e.getSource().getEntity();var direct=e.getSource().getDirectEntity();var g=gate(l);
         String sourceWorld=actor==null?world(l):actor.level().dimension().location().toString();
         if((actor instanceof ServerPlayer p&&state(p)!=EquipmentIsolation.State.NORMAL)||(e.getEntity() instanceof ServerPlayer victim&&state(victim)!=EquipmentIsolation.State.NORMAL)||!g.allowVanillaDamage(id(actor),sourceWorld,id(e.getEntity()),world(l))||direct!=null&&g.scoped(id(direct),direct.level().dimension().location().toString()))e.setCanceled(true);

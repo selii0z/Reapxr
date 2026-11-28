@@ -4,6 +4,7 @@ import fr.reapxr.games.core.MilitaryMatchController;
 import fr.reapxr.games.zombies.*;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import java.util.*;
 import java.util.function.Function;
@@ -17,8 +18,15 @@ public final class ZombieNativeAuthority {
     private final Function<LivingEntity,Optional<ZombieSpawnBridge.Identity>> identify;
     public ZombieNativeAuthority(MinecraftServer server,MilitaryMatchController controller,ZombieServerRuntime runtime,
                                  Function<LivingEntity,Optional<ZombieSpawnBridge.Identity>> identify){
-        this.server=Objects.requireNonNull(server);this.gate=new ZombieArenaAccess(runtime,controller::zombieEquipmentLease);
+        this(server, runtime, Objects.requireNonNull(controller)::zombieEquipmentLease, identify);
+    }
+    public ZombieNativeAuthority(MinecraftServer server, ZombieServerRuntime runtime, ZombieArenaAccess.Lease lease,
+                                 Function<LivingEntity,Optional<ZombieSpawnBridge.Identity>> identify) {
+        this.server=Objects.requireNonNull(server);this.gate=new ZombieArenaAccess(runtime,lease);
         this.identify=Objects.requireNonNull(identify);
+    }
+    boolean applies(Entity entity) {
+        return entity.getServer() == server && server.isSameThread();
     }
     ZombieArenaAccess.Player player(ServerPlayer p){
         if(!server.isSameThread()||p==null||p.getServer()!=server||p.isRemoved()||!p.isAlive()||p.isCreative()||p.isSpectator()||server.getPlayerList().getPlayer(p.getUUID())!=p)return null;
