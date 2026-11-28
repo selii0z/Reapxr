@@ -113,6 +113,10 @@ public final class ZombieRun {
         if(phase!=Phase.FIGHT||pending==null||!pending.equals(request)||entity==null||active.containsKey(entity))return false;
         active.put(entity,pending); pending=null; return true;
     }
+    /** Only the live entity and its current spawn token belong to this wave. */
+    public boolean ownsZombie(UUID entity,long spawnToken) {
+        Spawn s=active.get(entity);return phase==Phase.FIGHT&&s!=null&&s.token()==spawnToken;
+    }
     public boolean lost(UUID entity,long spawnToken) {
         Spawn s=active.get(entity); if(phase!=Phase.FIGHT||s==null||s.token()!=spawnToken)return false;
         active.remove(entity); retries.addLast(s); return true;
