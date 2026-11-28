@@ -36,6 +36,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public final class InventoryTests {
     public InventoryTests() {
         if (Boolean.getBoolean("reapxr.zombies.trial")) new ZombieTrial().register();
+        if (Boolean.getBoolean("reapxr.pvp.terrain")) new PvpTerrainTests().register();
     }
 
     @GameTest(template = "empty")
