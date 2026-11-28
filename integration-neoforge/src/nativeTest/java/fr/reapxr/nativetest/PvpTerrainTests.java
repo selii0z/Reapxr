@@ -51,6 +51,7 @@ public final class PvpTerrainTests {
                     case BR->GameCoordinator.Mode.BATTLE_ROYALE;
                     case DOMINATION,GRANDE_DOMINATION->GameCoordinator.Mode.DOMINATION;
                     case TEAM,INDIVIDUAL->GameCoordinator.Mode.MATCH_A_MORT;
+                    case ZOMBIES->throw new IllegalArgumentException("Not a PvP mode");
                 };
                 var session=new GameCoordinator.Session(UUID.randomUUID(),mode,Set.of(human),GameCoordinator.Phase.PREPARING);
                 var dimension=level.dimension().location().toString();
