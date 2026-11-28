@@ -66,6 +66,32 @@ public final class MinecraftSessionProjection {
             public void humanLife(ServerPlayer player,PhysicalMatchFrame.Member member)throws IOException{throw new IOException("Use controller projectHumanLife; no duplicate projection");}
         }).frame(roster,objectives);
     }
+    /** Sensing delegate for the native bot Binding. Team relation and available sites must
+     * come from the trusted current match, never a packet. Bodies are omitted until the
+     * physical target router can translate fighter identity into a disconnected body. */
+    public Optional<BotMatchRuntime.Senses> botSenses(UUID s,PathfinderMob actor,long tick,
+            java.util.function.BiPredicate<UUID,UUID> hostile,List<BotBrain.Site> sites,boolean recentlyHit)throws IOException{
+        requireThread();Objects.requireNonNull(hostile);Objects.requireNonNull(sites);
+        var roster=controller.physicalRoster(session);var gate=gate(roster);
+        var self=gate.member(actor.getUUID()).orElse(null);
+        if(tick<0||self==null||self.kind()!=PhysicalMatchFrame.Kind.BOT||!self.active()||!authorized(gate,s,self,actor))return Optional.empty();
+        var position=position(actor);if(!PhysicalMatchFrame.inside(map.bounds(),position))return Optional.empty();
+        var enemies=new ArrayList<BotBrain.Enemy>();var allies=new ArrayList<BotBrain.Ally>();
+        for(var member:roster){
+            if(!member.active()||member.kind()==PhysicalMatchFrame.Kind.BODY||member.entity().equals(actor.getUUID()))continue;
+            if(!(level.getEntity(member.entity()) instanceof LivingEntity target)||!target.isAlive()||!authorized(gate,s,member,target))continue;
+            if(target instanceof ServerPlayer p&&(p.isSpectator()||p.isCreative()))continue;
+            var pos=position(target);if(!PhysicalMatchFrame.inside(map.bounds(),pos)||position.distance(pos)>90||!actor.hasLineOfSight(target))continue;
+            var from=new BotBrain.Pos(actor.getX(),actor.getEyeY(),actor.getZ());var to=new BotBrain.Pos(target.getX(),target.getEyeY(),target.getZ());
+            if(controller.smokeObscures(session,from,to))continue;
+            if(hostile.test(self.fighter(),member.fighter()))enemies.add(new BotBrain.Enemy(member.fighter(),pos,true));
+            else allies.add(new BotBrain.Ally(member.fighter(),pos,member.life()==BotBrain.Life.DOWNED));
+        }
+        var safeSites=sites.stream().filter(site->site.available()&&PhysicalMatchFrame.inside(map.bounds(),site.pos())).toList();
+        // MinecraftBotWorld replaces the placeholder ammunition with live TaCZ state.
+        return Optional.of(new BotMatchRuntime.Senses(position,0,0,false,recentlyHit,enemies,allies,safeSites));
+    }
+    private static BotBrain.Pos position(LivingEntity e){return new BotBrain.Pos(e.getX(),e.getY(),e.getZ());}
     public void projectHumanLife(HumanLifeProjection life)throws IOException{requireThread();humanLife.project(life);}
     /** The owner resolves the server-selected manifest candidate before calling this method. */
     public boolean placeHumanRespawn(UUID s,UUID fighter,ArenaDefinition.Block spawn)throws IOException{
