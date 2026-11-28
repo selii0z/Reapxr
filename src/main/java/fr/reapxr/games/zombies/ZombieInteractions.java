@@ -22,8 +22,9 @@ public final class ZombieInteractions implements ZombieCommerce.Port {
     }
     private final UUID session; private final String world; private final ZombieRun run; private final World nativeWorld;
     private boolean closed;
+    private final Map<UUID,Long> lastMachineClick=new HashMap<>();
     public ZombieInteractions(UUID session,String world,ZombieRun run,World nativeWorld){this.session=Objects.requireNonNull(session);this.world=Objects.requireNonNull(world);this.run=Objects.requireNonNull(run);this.nativeWorld=Objects.requireNonNull(nativeWorld);}
-    public void close(){closed=true;}
+    public void close(){closed=true;lastMachineClick.clear();}
     @Override public boolean authorize(UUID player,ZombieCommerce.Access access,long id){
         if(closed||player==null||access==null||!run.canInteract(player,access==ZombieCommerce.Access.SHOP,access==ZombieCommerce.Access.PICKUP))return false;
         if(id<0||!valid(access,id))return false;
@@ -40,6 +41,8 @@ public final class ZombieInteractions implements ZombieCommerce.Port {
     /** Invoke only from a server event that resolves the exact clicked block to a registered target. */
     public ZombieCommerce.Status use(UUID player,ZombieCommerce.Access access,long id){
         if(!authorize(player,access,id))return ZombieCommerce.Status.DENIED;
+        // A second click in the same run tick must not start a new draw after a claim.
+        if(access==ZombieCommerce.Access.MACHINE&&Objects.equals(lastMachineClick.put(player,run.clock()),run.clock()))return ZombieCommerce.Status.DENIED;
         var c=run.commerce();
         return switch(access){
             case SHOP -> ZombieCommerce.Status.DENIED; // opening is handled by ZombieShopSession
