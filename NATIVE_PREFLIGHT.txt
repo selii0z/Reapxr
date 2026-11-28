@@ -1,0 +1,53 @@
+Socle 30 — préflight local
+JDK 21 disponible ; Gradle absent.
+Signatures des builders TaCZ, IGun, IAttachment, IAmmo, GunData et TimelessAPI vérifiées par javap sur le JAR fourni.
+SHA-256 RC22 conforme : f140fa7959d9b8f60e94879b51810e4b358648233129f0040c0dadd89d25a8c0
+Aucune compilation native réalisée. Version exacte NeoForge serveur inconnue.
+
+Socle 31 : JDK 21 disponible ; Gradle absent ; JAR Curios exact absent ; extension native non compilée.
+
+Socle 32 : JDK 21 disponible ; Gradle absent ; signatures IGunOperator inspectées dans le JAR TaCZ 1.2.0 ; sources natives non compilées.
+
+Socle 33 : JDK 21 disponible ; Gradle absent. IGunOperator, ShootResult, ReloadState, GunItemDataAccessor et ModernKineticGunScriptAPI inspectés sur TaCZ 1.2.0. API de réserve interne confirmée par bytecode, comportement en jeu non testé. Aucun build natif.
+
+Socle 34 : JDK 21 disponible ; Gradle absent ; documentation publique NeoForge 1.21.1 consultée pour RenderGuiEvent et PacketDistributor. Aucune compilation native réalisée.
+
+Socle 36 : Java 21 disponible ; Gradle absent ; écrans natifs non compilés. RC22 SHA-256 conforme.
+
+Socle 47 : Java 21 disponible, Gradle absent. SHA-256 RC22 conforme. Candidats NeoForge non compilés ; aucun test Minecraft.
+
+Socle 48 : Java 21, 42 suites autonomes réussies ; Gradle absent ; nouveau helper natif non compilé.
+
+Socle 49 : Java 21, 43 suites autonomes réussies ; Gradle absent ; candidats natifs non compilés.
+
+Socle 53 : Java 21, 47 suites autonomes réussies ; Gradle absent. Raccordement du logout via MilitaryRuntimeBinding, adaptation physique et tests NeoForge toujours nécessaires. SHA-256 RC22 conforme.
+
+Socle 56 : Java 21, 49 suites autonomes réussies, 16 876 assertions. Gradle absent ; nouveau candidat natif non compilé.
+
+Socle 57 : Java 21, 50 suites autonomes, 17 011 vérifications. Gradle absent ; candidats natifs corps BR non compilés.
+
+Socle 58 : Java 21, 50 suites autonomes, 17 022 vérifications ; Gradle absent, hook TaCZ non compilé, RC22 SHA-256 conforme.
+
+Socle 60 : Java 21, 52 suites, 17 202 vérifications ; Gradle absent ; MinecraftHumanLife non compilé. RC22 SHA-256 conforme.
+
+Socle 61 : Java 21, 53 suites, 17 259 vérifications ; Gradle absent ; MinecraftSessionProjection non compilé. RC22 SHA-256 conforme.
+
+Socle 62 : Java 21, 54 suites, 17 314 vérifications ; Gradle absent, contrat MinecraftWorldPort.Arena.quiesce non compilé, RC22 SHA-256 conforme.
+
+Socle 63 : Java 21, 54 suites, 17 334 vérifications ; Gradle absent, candidats de protection non compilés ; RC22 SHA-256 conforme.
+
+Socle 64 : Java 21, 55 suites autonomes, 21 210 vérifications ; Gradle absent ; candidats de garde et mixins optionnels non compilés ; RC22 SHA-256 conforme.
+
+REAPXR 17 : Java 21 disponible, Gradle absent ; ZombieRuntimeHooks, ZombieLaunchScreen et accueil modifié non compilés.
+
+REAPXR socle 18 : Java 21 disponible ; Gradle absent ; candidats natifs non compilés ; 74 suites Java autonomes.
+
+REAPXR socle 19 : Java 21 ; 75 suites autonomes, 477 nouvelles vérifications. Gradle absent ; nouveaux composants natifs non compilés ni activés.
+
+REAPXR socle 20 : Java 21 ; 76 suites autonomes, 470 nouvelles vérifications ; Gradle absent ; candidats natifs non compilés ni activés.
+
+REAPXR socle 21 : Java 21 ; 77 suites autonomes, 147 nouvelles vérifications. Gradle absent ; téléchargement services.gradle.org impossible (DNS), JAR TaCZ autonome absent. Host/assemblage natifs non compilés ; pas de JAR.
+
+REAPXR socle 23 : 79 suites Java autonomes, 346 nouvelles vérifications ; candidats de tickets et registre de slots non compilés ; Gradle absent.
+
+REAPXR socle 24 : JDK 21 disponible, Gradle absent, TaCZ autonome absent. 79 suites Java et 10 tests Python de validation de paquet factice réussis. Procédure compile-check/diagnostic préparée. Aucun build natif ni JAR produit.

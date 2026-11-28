@@ -31,6 +31,7 @@ public final class ZombieCommerce {
     ZombieCommerce(ZombieRun run,long seed){this.run=run;random=new Random(seed);}
     public int stage(){return stage;}
     public Set<Integer> perks(UUID id){return Set.copyOf(perks.getOrDefault(id,Set.of()));}
+    long instaRemaining(){return Math.max(0,instaUntil-run.clock());}
     public boolean instantKills(){return run.fighting()&&run.clock()<instaUntil;}
     public List<Drop> drops(){expire();return List.copyOf(drops.values());}
     public Optional<Mystery> mystery(UUID id){return Optional.ofNullable(mysteries.get(id));}

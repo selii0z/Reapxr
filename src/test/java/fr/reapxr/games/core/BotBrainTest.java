@@ -1,0 +1,54 @@
+package fr.reapxr.games.core;
+import java.util.*;
+import static fr.reapxr.games.core.BotBrain.*;
+import static fr.reapxr.games.core.BotBrain.Action.*;
+import static fr.reapxr.games.core.BotBrain.SiteKind.*;
+public final class BotBrainTest {
+    private static int checks;
+    private static void ok(boolean b){checks++;if(!b)throw new AssertionError("Bot check "+checks);}
+    private static void reject(Runnable r){boolean b=false;try{r.run();}catch(IllegalArgumentException e){b=true;}ok(b);}
+    private static final UUID ID=new UUID(0,1), ENEMY=new UUID(0,2), ALLY=new UUID(0,3);
+    private static final Pos O=new Pos(0,0,0), NEAR=new Pos(1,0,0), FAR=new Pos(10,0,0);
+    private static BotBrain brain(Personality p,BotDifficulty d){return new BotBrain(p,d,new Random(44));}
+    private static final class Frame {
+        long t;Mode m=Mode.DEATHMATCH;Life life=Life.ALIVE;Pos pos=O;int hp=100,armor=150,plates=0,ammo=30,reserve=90;boolean self,busy,hit;
+        List<Enemy> enemies=List.of();List<Ally> allies=List.of();List<Site> sites=List.of();Optional<Gas> gas=Optional.empty();
+        Perception get(){return get(ID);}
+        Perception get(UUID id){return new Perception(id,t,m,life,pos,hp,100,armor,plates,ammo,reserve,self,busy,hit,enemies,allies,sites,gas);}
+    }
+    private static Site site(String id,SiteKind k,Pos p){return new Site(id,k,p,true);}
+    public static void main(String[] args){
+        reject(()->new Pos(Double.NaN,0,0));reject(()->new Gas(O,-1,true));
+        double previous=Double.POSITIVE_INFINITY;int reaction=Integer.MAX_VALUE;
+        for(BotDifficulty d:BotDifficulty.values()){
+            Tuning tune=tuning(d);ok(tune.minAimError()>0&&tune.maxAimError()<previous);ok(tune.reactionTicks()<reaction);previous=tune.maxAimError();reaction=tune.reactionTicks();
+            BotBrain b=brain(Personality.AGGRESSIF,d);Frame f=new Frame();f.enemies=List.of(new Enemy(ENEMY,FAR,true));
+            ok(b.decide(f.get()).action()==WAIT);f.t=tune.reactionTicks()-1;ok(b.decide(f.get()).action()==WAIT);f.t++;
+            Decision shot=b.decide(f.get());ok(shot.action()==FIRE&&shot.target().orElseThrow().equals(ENEMY));ok(shot.aimErrorDegrees()>=tune.minAimError()&&shot.aimErrorDegrees()<=tune.maxAimError());
+            f.t++;f.enemies=List.of(new Enemy(ENEMY,FAR,false));ok(b.decide(f.get()).action()!=FIRE);
+            f.t++;f.enemies=List.of();Decision hidden=b.decide(f.get());ok(hidden.action()==MOVE&&hidden.target().isEmpty());
+            f.t+=tune.memoryTicks()+1;ok(b.decide(f.get()).action()==WAIT);
+            f.t++;f.enemies=List.of(new Enemy(ENEMY,FAR,true));ok(b.decide(f.get()).action()==WAIT);
+            f.t--;reject(()->b.decide(f.get()));
+        }
+        Frame f=new Frame();f.allies=List.of(new Ally(ALLY,NEAR,false));f.enemies=List.of(new Enemy(ALLY,NEAR,true));reject(f::get);f.enemies=List.of();f.allies=List.of();
+        f.ammo=0;ok(brain(Personality.PRUDENT,BotDifficulty.NORMAL).decide(f.get()).action()==RELOAD);
+        f.ammo=30;f.hp=20;f.sites=List.of(site("cover",COVER,FAR));ok(brain(Personality.AGGRESSIF,BotDifficulty.NORMAL).decide(f.get()).site().orElseThrow().equals("cover"));
+        f.hp=100;f.m=Mode.DOMINATION;f.sites=List.of(site("A",CAPTURE,FAR),site("B",DEFEND,NEAR));
+        ok(brain(Personality.AGGRESSIF,BotDifficulty.NORMAL).decide(f.get()).site().orElseThrow().equals("A"));ok(brain(Personality.SOUTIEN,BotDifficulty.NORMAL).decide(f.get()).site().orElseThrow().equals("B"));
+        f.m=Mode.ROYALE;f.pos=new Pos(101,0,0);f.gas=Optional.of(new Gas(O,100,true));f.sites=List.of(site("unsafe",GAS_SAFE,new Pos(102,0,0)),site("safe",GAS_SAFE,FAR),site("loot",LOOT,NEAR));
+        ok(brain(Personality.BUTIN,BotDifficulty.NORMAL).decide(f.get()).site().orElseThrow().equals("safe"));f.sites=List.of(site("unsafe",GAS_SAFE,new Pos(102,0,0)));ok(brain(Personality.BUTIN,BotDifficulty.NORMAL).decide(f.get()).action()==WAIT);
+        f.pos=O;f.gas=Optional.empty();f.life=Life.DOWNED;f.self=true;ok(brain(Personality.SOUTIEN,BotDifficulty.NORMAL).decide(f.get()).action()==SELF_REVIVE);f.busy=true;ok(brain(Personality.SOUTIEN,BotDifficulty.NORMAL).decide(f.get()).action()==WAIT);
+        f.busy=false;f.self=false;f.life=Life.ALIVE;f.armor=50;f.plates=2;ok(brain(Personality.BUTIN,BotDifficulty.NORMAL).decide(f.get()).action()==PLATE);
+        f.allies=List.of(new Ally(ALLY,NEAR,true));var revive=brain(Personality.SOUTIEN,BotDifficulty.NORMAL).decide(f.get());ok(revive.action()==REVIVE&&revive.target().orElseThrow().equals(ALLY));
+        f.allies=List.of();f.plates=0;f.sites=List.of(site("chest",LOOT,NEAR),site("station",BUY,NEAR),site("contract",CONTRACT,NEAR),site("drop",DROP,NEAR));
+        ok(brain(Personality.BUTIN,BotDifficulty.NORMAL).decide(f.get()).site().orElseThrow().equals("chest"));ok(brain(Personality.AGGRESSIF,BotDifficulty.NORMAL).decide(f.get()).site().orElseThrow().equals("contract"));ok(brain(Personality.PRECISION,BotDifficulty.NORMAL).decide(f.get()).site().orElseThrow().equals("station"));
+        f.sites=List.of(new Site("closed",LOOT,NEAR,false),site("open",LOOT,FAR));var loot=brain(Personality.BUTIN,BotDifficulty.NORMAL).decide(f.get());ok(loot.action()==MOVE&&loot.site().orElseThrow().equals("open"));
+        f.life=Life.INACTIVE;ok(brain(Personality.BUTIN,BotDifficulty.NORMAL).decide(f.get()).action()==WAIT);
+        BotScheduler scheduler=new BotScheduler();Set<UUID> all=new HashSet<>();for(int i=0;i<100;i++){UUID id=new UUID(1,i);all.add(id);scheduler.add(id,brain(Personality.values()[i%5],BotDifficulty.NORMAL));}
+        ok(scheduler.size()==100);Set<UUID> seen=new HashSet<>();Frame frame=new Frame();for(int i=0;i<10;i++){frame.t=i;var plans=scheduler.tick(i,10,id->Optional.of(frame.get(id)));ok(plans.size()==10);for(var plan:plans){ok(seen.add(plan.bot()));ok(plan.observedTick()==i);}}ok(seen.equals(all));
+        UUID removed=new UUID(1,0);scheduler.remove(removed);ok(scheduler.size()==99);frame.t=10;ok(scheduler.tick(10,100,id->Optional.of(frame.get(id))).stream().noneMatch(p->p.bot().equals(removed)));reject(()->scheduler.tick(10,1,id->Optional.empty()));
+        frame.t=11;ok(scheduler.tick(11,99,id->Optional.empty()).isEmpty());frame.t=12;reject(()->scheduler.tick(12,1,id->Optional.of(frame.get(ID))));
+        System.out.println("PASS: "+checks+" checks (bot decisions and scheduling)");
+    }
+}

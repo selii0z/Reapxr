@@ -1,0 +1,80 @@
+PASS: 52 checks (Java domain model only)
+PASS: 59 checks (arena rules, spawn selection, difficulty XP)
+PASS: 106 checks (Battle Royale domain model)
+PASS: 290 checks (bot decisions and scheduling)
+PASS: 3339 checks (base catalogue, armory, classes and weapon challenges)
+PASS: 3301 checks (challenges, rotations, idempotent rewards, medals and cosmetics)
+PASS: 179 checks (statistics, bounded history, records, leaderboards and replay protection)
+PASS: 53 checks (durable profile, restart, replay, invalid transactions, corruption)
+PASS: 63 checks (combat routing, XP, weapon challenges, replay, streaks and arena bridge)
+PASS: 54 checks (BR combat bridge, delayed elimination, gas, revival, contracts, buyback, finish and departure)
+PASS: 54 checks (server lifecycle, durable restore, isolation, combat ingress)
+PASS: 31 checks (login gating, resume, voluntary departure, offline recovery)
+PASS: 66 checks (map validation, workspace isolation, recovery, rotation, protection policy)
+PASS: 58 checks (admin permissions, drafts, validation, atomic publication and catalog reload)
+PASS: 54 checks (games lobby, permissions, team selection, launch validation and bot rosters)
+MilitaryMenuViewsTest OK ? 28 assertions
+PASS: 40 checks (dossier, cosmetic collection, leaderboards and result deltas)
+PASS: 50 checks (HUD profiles, persistence, combat projections, private markers and notifications)
+PASS: 320 checks (bounded protocol, authenticated lobby, replay, rate limits and private HUD)
+PASS: 195 checks (perks, equipment consumption, friendly protection, radar, juggernaut, nuclear victory)
+PASS: 438 checks (central controller, arena/BR, durable reports, recovery and intro)
+PASS: 72 checks (bot runtime, roster filtering, safe respawns, BR plates, budget and errors)
+PASS: 77 checks (BR interactions, station authority, drops and six contracts)
+PASS: 580 checks (terminal gas, team pings, UAV and tactical wire)
+PASS: 251 checks (weekend events, permissions, XP, map rotation and loot probabilities)
+PASS: 46 checks (admin permissions, persistent settings, direct launch guard, frozen XP, stop and restart)
+PASS: 214 checks (bounded admission, physical identity, concurrent saturation and cleanup)
+PASS: 60 checks (runtime lifecycle, authenticated listener replacement, recovery, client reset)
+PASS: 51 checks (staged physical kit, durable snapshot, failure recovery and arena isolation)
+PASS: 34 checks (live and disk restoration verification, failure keeps snapshot)
+PASS: 89 checks (physical bot session ownership, action revalidation, replay and cleanup)
+PASS: 37 checks (authenticated paginated menus, class edits, stale actions and prestige)
+PASS: 104 checks (dossier menus, private history, persistent cosmetics, ranking and result deltas)
+PASS: 72 checks (editor wire, authenticated drafts, physical validation, publication and reconnect)
+PASS: 577 checks (visual geometry, opacity and unique emblem families)
+PASS: 954 checks (visual assets, exact sizes, distinct resources, budget and wire validation)
+PASS: 507 checks (operator UV coverage, transparent unused pixels, matching previews and network registry)
+PASS: 246 checks (four modes, compact layout, fresh lobby selection, atlas textures)
+PASS: 132 checks (transactional HUD editing, bounds, mode isolation, persistence and failed saves)
+PASS: 35 checks (ally-only projection, colors, downed status, expiry, context isolation and wire roundtrip)
+PASS: 58 checks (bounded personal combat feedback, fade, notifications)
+PASS: 513 checks (match-scoped spatial cues, persistent smoke, sound, cleanup and bounds)
+PASS: 696 checks (virtual flights, collision, bounds, expiration, smoke visibility)
+PASS: 1502 checks (all 125 perk combinations, neutral values and bounded durations)
+PASS: 886 checks (bounded ammunition reserve and room)
+PASS: 68 checks (equipment isolation, pending restore, offline recovery, corruption)
+PASS: 70 checks (reconnect grace, offline admission, no stale combat, pending restoration and intro expiry)
+PASS: 72 checks (offline avatar leases, BR handoff, blocked resume, cleanup and partial failure)
+PASS: 117 checks (dynamic arena replacement, AI, combat, isolated progression, resume and recovery)
+PASS: 132 checks (BR body bridge, projection, spectator handoff and recovery)
+PASS: 133 checks (physical match frame, identity, bounds, capture, model health)
+PASS: 28 checks (human life states, respawn readiness, BR downed/spectator)
+PASS: 57 checks (shared physical session authority)
+PASS: 36 checks (quiesce before restoration, retry order, offline recovery)
+PASS: 3876 checks (cursor-free inventory mutations, trusted travel and foreign destinations)
+PASS: 1418 checks (REAPXR home layout)
+ZombieRulesTest: 22500 checks passed
+ZombieShopRulesTest: 13414 checks passed
+ZombieRunTest: 9974 checks passed
+ZombieRecordBookTest: 99 checks passed
+ZombieCommerceTest: 4044 checks passed
+ZombieLifeTest: 1271 checks passed
+ZombieProgressTest: 318 checks passed
+ZombieHudTest: 140 checks passed
+ZombieHudWireTest: 168 checks passed
+ZombieShopSessionTest: 102 checks passed
+ZombieInteractionsTest: 18720 checks passed
+ZombieEffectsTest: 604 checks passed
+ZombiePowerEffectsTest: 68 checks passed
+ZombieSpawnBridgeTest: 683 checks passed
+ZombieCombatTest: 3181 checks passed
+ZombieSessionTest: 169 checks passed
+ZombieServerRuntimeTest: 80 checks passed
+ZombieGroupAdmissionTest: 90 checks passed
+ZombieArenaAccessTest: 477 checks passed
+ZombieDamageRouterTest: 470 checks passed
+ZombieHostAssemblyTest: 123 checks passed
+ZombieArenaPlanTest: 3744 checks passed
+ZombieInfrastructureTest: 346 checks OK
+ReapxrServerRuntimeTest: 25 checks passed

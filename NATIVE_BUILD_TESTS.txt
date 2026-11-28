@@ -1,0 +1,15 @@
+test_diagnostic_foreign_dependencies (__main__.BuildTest.test_diagnostic_foreign_dependencies) ... ok
+test_diagnostic_incomplete (__main__.BuildTest.test_diagnostic_incomplete) ... ok
+test_diagnostic_mixins (__main__.BuildTest.test_diagnostic_mixins) ... ok
+test_diagnostic_no_marker (__main__.BuildTest.test_diagnostic_no_marker) ... ok
+test_diagnostic_valid (__main__.BuildTest.test_diagnostic_valid) ... ok
+test_exact_version (__main__.BuildTest.test_exact_version) ... ok
+test_not_zip (__main__.BuildTest.test_not_zip) ... ok
+test_tacz_missing_api (__main__.BuildTest.test_tacz_missing_api) ... ok
+test_tacz_valid (__main__.BuildTest.test_tacz_valid) ... ok
+test_tacz_wrong_version (__main__.BuildTest.test_tacz_wrong_version) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.014s
+
+OK

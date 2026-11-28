@@ -1,0 +1,26 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+[[mods]]
+modId="reapxr"
+version="0.1.0-dev"
+displayName="REAPXR"
+description='''Development bootstrap; gameplay disabled pending native validation.'''
+[[dependencies.reapxr]]
+modId="neoforge"
+type="required"
+versionRange="[21.1,21.2)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.reapxr]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.21.2)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.reapxr]]
+modId="tacz"
+type="required"
+versionRange="[1.2.0,1.3.0)"
+ordering="AFTER"
+side="BOTH"

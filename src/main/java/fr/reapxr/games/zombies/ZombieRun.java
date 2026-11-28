@@ -163,6 +163,18 @@ public final class ZombieRun {
         Player p=Objects.requireNonNull(players.get(id),"unknown player");
         return new View(phase==Phase.FIGHT?completed+1:completed,completed,phase==Phase.FIGHT?target-defeated:0,active.size(),p.points,phase,Math.max(0,readyAt-clock));
     }
+    /** Server-only view, never exposes another run's members or positions. */
+    public Optional<ZombieHud.View> hud(UUID viewer) {
+        Player self=players.get(viewer);
+        if(self==null||!self.present||phase==Phase.FINISHED)return Optional.empty();
+        var allies=new ArrayList<ZombieHud.Member>();
+        for(var e:players.entrySet())if(!e.getKey().equals(viewer)) {
+            var p=e.getValue();
+            allies.add(new ZombieHud.Member(e.getKey(),life(e.getKey()),p.present,bleedoutRemaining(e.getKey())));
+        }
+        return Optional.of(new ZombieHud.View(clock,view(viewer),life(viewer),bleedoutRemaining(viewer),self.shop,
+            self.kills,commerce.stage(),commerce.perks(viewer),Math.max(0,doubleUntil-clock),commerce.instaRemaining(),allies));
+    }
     public List<Result> finish() {
         phase=Phase.FINISHED; commerce.finish(); active.clear(); retries.clear(); pending=null; doubleUntil=0;
         return players.entrySet().stream().filter(e->e.getValue().ticks>0).map(e->{Player p=e.getValue();return new Result(e.getKey(),board,p.waves,p.kills,p.ticks,ZombieResultRules.xp(p.waves));}).toList();

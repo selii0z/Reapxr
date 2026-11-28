@@ -1,0 +1,26 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+// Native compile check; explicit diagnostic packaging only. Gameplay remains disabled.
+version = '0.1.0-dev'
+group = 'fr.reapxr'
+base { archivesName = 'REAPXR-diagnostic' }
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+if (!project.hasProperty('neo_version') || !project.hasProperty('tacz_jar')) {
+    throw new GradleException('Specify -Pneo_version=<exact server 21.1.x> -Ptacz_jar=<absolute TaCZ 1.2.0 jar>')
+}
+if (!file(project.tacz_jar).isFile()) throw new GradleException('TaCZ jar missing')
+neoForge { version = project.neo_version }
+sourceSets.main.java.srcDir('../src/main/java')
+sourceSets.main.resources.srcDir('../src/main/resources')
+repositories { mavenCentral() }
+dependencies { compileOnly files(project.tacz_jar) }
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+// Never package by default. This is NOT a playable artifact.
+tasks.named('jar') {
+    enabled = providers.gradleProperty('diagnostic_jar').orElse('false').get() == 'true'
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    manifest { attributes('REAPXR-Gameplay': 'disabled', 'Implementation-Version': project.version) }
+}

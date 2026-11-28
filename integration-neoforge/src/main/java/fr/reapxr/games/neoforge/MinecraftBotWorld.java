@@ -1,0 +1,78 @@
+package fr.reapxr.games.neoforge;
+
+import fr.reapxr.games.core.*;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.*;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
+import java.io.IOException;
+import java.util.*;
+
+/** Candidate, not registered or compiled. Factory must create a dedicated goal-free
+ * registered mob, never repurpose an existing survival entity. */
+public final class MinecraftBotWorld implements BotEntityBridge.World<PathfinderMob> {
+    public interface Binding {
+        MilitaryBotEntity newBot(ServerLevel level)throws IOException;
+        boolean authorized(UUID session,UUID id);
+        boolean canFight(UUID id);
+        boolean enemy(UUID actor,UUID target);
+        default boolean smokeObscures(BotBrain.Pos from,BotBrain.Pos to){return false;}
+        Optional<BotMatchRuntime.Senses> senses(PathfinderMob actor,long tick)throws IOException;
+        boolean interact(PathfinderMob actor,String site)throws IOException;
+    }
+    private final ServerLevel level;private final ArenaDefinition.Bounds bounds;private final Binding binding;
+    private static final String TAG="reapxr.military_bot";
+    public MinecraftBotWorld(ServerLevel level,ArenaDefinition.Bounds bounds,Binding binding){this.level=Objects.requireNonNull(level);this.bounds=Objects.requireNonNull(bounds);this.binding=Objects.requireNonNull(binding);}
+    private boolean inside(BlockPos p){return bounds.contains(new ArenaDefinition.Block(p.getX(),p.getY(),p.getZ()))&&level.hasChunkAt(p);}
+    private static String tag(UUID session){return "reapxr.session."+session;}
+    @Override public PathfinderMob create(UUID session,UUID id,int team,BotBrain.Pos spawn)throws IOException{
+        var p=BlockPos.containing(spawn.x(),spawn.y(),spawn.z());
+        if(!inside(p)||!inside(p.above())||!inside(p.below())||!binding.authorized(session,id)||level.getEntity(id)!=null)throw new IOException("Invalid bot spawn");
+        var bot=Objects.requireNonNull(binding.newBot(level));
+        if(bot.level()!=level||bot.isRemoved()||level.getEntity(bot.getUUID())!=null)throw new IOException("Factory must supply a new bot");
+        bot.setUUID(id);bot.militaryActive(false);bot.addTag(TAG);bot.addTag(tag(session));bot.setPersistenceRequired();bot.setCanPickUpLoot(false);bot.setSilent(true);
+        // Temporary silhouette only, until the registered humanoid renderer and operator skins exist.
+        bot.setItemSlot(EquipmentSlot.HEAD,new ItemStack(Items.IRON_HELMET));
+        bot.setItemSlot(EquipmentSlot.CHEST,new ItemStack(Items.LEATHER_CHESTPLATE));
+        bot.setItemSlot(EquipmentSlot.LEGS,new ItemStack(Items.LEATHER_LEGGINGS));
+        bot.setItemSlot(EquipmentSlot.FEET,new ItemStack(Items.LEATHER_BOOTS));
+        for(var slot:EquipmentSlot.values())bot.setDropChance(slot,0f);
+        bot.moveTo(spawn.x(),spawn.y(),spawn.z(),0f,0f);
+        if(!level.noCollision(bot)||!level.getBlockState(p.below()).isFaceSturdy(level,p.below(),net.minecraft.core.Direction.UP))throw new IOException("Bot spawn obstructed");
+        try{if(!level.addFreshEntity(bot))throw new IOException("Bot spawn refused");}
+        catch(IOException|RuntimeException ex){bot.discard();throw ex;}
+        return bot;
+    }
+    @Override public boolean valid(PathfinderMob e,UUID session,UUID id){return e.level()==level&&!e.isRemoved()&&id.equals(e.getUUID())&&e.getTags().contains(TAG)&&e.getTags().contains(tag(session))&&level.getEntity(id)==e;}
+    @Override public void remove(PathfinderMob e,UUID session,UUID id)throws IOException{
+        if(!id.equals(e.getUUID())||!e.getTags().contains(TAG)||!e.getTags().contains(tag(session))||e.level()!=level)throw new IOException("Foreign bot removal refused");
+        if(!e.isRemoved()){if(e instanceof MilitaryBotEntity bot){bot.militaryActive(false);TaCZBotWeapons.suspend(bot);}e.getNavigation().stop();e.discard();}if(!e.isRemoved())throw new IOException("Bot removal not confirmed");
+    }
+    @Override public Optional<BotMatchRuntime.Senses> observe(PathfinderMob e,long tick)throws IOException{var sensed=binding.senses(e,tick);if(sensed.isEmpty())return sensed;var s=sensed.get();var a=TaCZBotWeapons.ammo((MilitaryBotEntity)e);return Optional.of(new BotMatchRuntime.Senses(s.position(),a.magazine(),a.reserve(),s.busy()||a.busy(),s.recentlyHit(),s.enemies(),s.allies(),s.sites()));}
+    @Override public boolean canFight(PathfinderMob e){return e instanceof MilitaryBotEntity bot&&bot.militaryActive()&&e.isAlive()&&inside(e.blockPosition())&&binding.canFight(e.getUUID());}
+    @Override public boolean visibleEnemy(PathfinderMob e,UUID id){return level.getEntity(id) instanceof LivingEntity t&&t.isAlive()&&(!(t instanceof MilitaryBotEntity bot)||!bot.isInvisible())&&inside(t.blockPosition())&&binding.enemy(e.getUUID(),id)&&e.distanceToSqr(t)<=90*90&&e.hasLineOfSight(t)&&!binding.smokeObscures(new BotBrain.Pos(e.getX(),e.getEyeY(),e.getZ()),new BotBrain.Pos(t.getX(),t.getEyeY(),t.getZ()));}
+    @Override public boolean navigate(PathfinderMob e,BotBrain.Pos dest){
+        var p=BlockPos.containing(dest.x(),dest.y(),dest.z());if(!inside(p)||!inside(p.above()))return false;
+        var path=e.getNavigation().createPath(p,0);if(path==null||!path.canReach())return false;
+        for(int i=0;i<path.getNodeCount();i++){var n=path.getNode(i);var b=new BlockPos(n.x,n.y,n.z);if(!inside(b)||!inside(b.above()))return false;}
+        return e.getNavigation().moveTo(path,1.0);
+    }
+    @Override public void project(PathfinderMob e,BotMatchRuntime.LifeProjection life)throws IOException{
+        if(!(e instanceof MilitaryBotEntity bot)||!e.isAlive())throw new IOException("Bot entity invalid");
+        bot.militaryActive(false);if(!life.canFight()){stop(bot);TaCZBotWeapons.suspend(bot);}
+        bot.setHealth(life.nativeHealth(bot.getMaxHealth()));bot.setInvisible(!life.visible());
+        bot.militaryActive(life.canFight());
+    }
+    @Override public boolean place(PathfinderMob e,BotBrain.Pos dest){
+        if(!(e instanceof MilitaryBotEntity bot)||bot.militaryActive()||!bot.isInvisible())return false;
+        var p=BlockPos.containing(dest.x(),dest.y(),dest.z());
+        if(!inside(p)||!inside(p.above())||!inside(p.below())||!level.getBlockState(p.below()).isFaceSturdy(level,p.below(),net.minecraft.core.Direction.UP))return false;
+        if(!level.noCollision(e,e.getBoundingBox().move(dest.x()-e.getX(),dest.y()-e.getY(),dest.z()-e.getZ())))return false;
+        e.moveTo(dest.x(),dest.y(),dest.z(),e.getYRot(),e.getXRot());return e.distanceToSqr(dest.x(),dest.y(),dest.z())<.01;
+    }
+    @Override public void stop(PathfinderMob e){e.getNavigation().stop();}
+    @Override public void fire(PathfinderMob e,UUID target,double error)throws IOException{if(canFight(e)&&visibleEnemy(e,target)&&level.getEntity(target) instanceof LivingEntity t)TaCZBotWeapons.fire((MilitaryBotEntity)e,t,error);}
+    @Override public void reload(PathfinderMob e)throws IOException{if(canFight(e))TaCZBotWeapons.reload((MilitaryBotEntity)e);}
+    @Override public boolean interact(PathfinderMob e,String site)throws IOException{return canFight(e)&&binding.interact(e,site);}
+}
