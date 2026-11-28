@@ -1,0 +1,55 @@
+package fr.reapxr.games.core;
+
+import java.util.*;
+import static fr.reapxr.games.core.ArenaDefinition.*;
+import static fr.reapxr.games.core.MapRotation.Variant.*;
+import static fr.reapxr.games.core.PvpTrialLayout.Cell.*;
+
+public final class PvpTrialLayoutTest {
+    private static int checks;
+    private static void check(boolean ok){if(!ok)throw new AssertionError("check "+(checks+1));checks++;}
+    private static void rejects(Runnable r){try{r.run();}catch(IllegalArgumentException ex){checks++;return;}throw new AssertionError("Expected rejection");}
+    private static GamesLobby.Plan plan(MapRotation.Variant v,int count,int squad){
+        var quick=GamesLobby.Settings.quick(v);
+        var settings=new GamesLobby.Settings(v,GamesLobby.Preset.CUSTOM,count,squad,quick.difficulty(),true,quick.rules(),Set.of(),true,true,true);
+        var humans=Set.of(new UUID(0,1));var arena=new ArrayList<ArenaMatch.Fighter>();var br=new ArrayList<RoyaleMatch.Fighter>();
+        for(int i=0;i<count;i++){
+            var id=new UUID(0,i+1);
+            if(v==BR)br.add(new RoyaleMatch.Fighter(id,i/squad,i>0));
+            else arena.add(new ArenaMatch.Fighter(id,settings.teamMatch()?(i<count/2?ArenaMatch.Side.BLUE:ArenaMatch.Side.RED):null,i>0));
+        }
+        return new GamesLobby.Plan(settings,humans,arena,br,false);
+    }
+    public static void main(String[] args){
+        for(var map:PvpTrialMaps.definitions()){
+            var layout=new PvpTrialLayout(map);var b=map.bounds();int loot=0,stations=0,markers=0;
+            for(int x=b.min().x();x<=b.max().x();x++)for(int z=b.min().z();z<=b.max().z();z++)for(int y=b.min().y();y<=b.max().y();y++){
+                var p=new Block(x,y,z);var c=layout.cell(p);
+                if(y==b.min().y())check(c==FLOOR||c==OBJECTIVE);
+                else if(x==b.min().x()||x==b.max().x()||z==b.min().z()||z==b.max().z())check(c==WALL);
+                if(c==LOOT){check(map.chests().contains(p));loot++;}
+                if(c==STATION){check(map.stations().contains(p));stations++;}
+                if(c==OBJECTIVE)markers++;
+            }
+            check(loot==map.chests().size());check(stations==map.stations().size());check(markers==map.objectives().size()*49);
+            for(var p:map.spawns()){check(layout.cell(p)==AIR);check(layout.cell(new Block(p.x(),p.y()+1,p.z()))==AIR);}
+            rejects(()->layout.cell(new Block(b.min().x()-1,b.min().y(),b.min().z())));
+            for(var v:map.variants()){
+                int[] counts=v==BR?new int[]{16,32,64,100}:new int[]{2,12,32,v==DOMINATION?32:64};
+                for(int count:counts)for(int squad:v==BR?new int[]{1,2,3,4}:new int[]{0}){
+                    var p=plan(v,count,squad);var a=layout.assign(p);
+                    check(a.size()==count);check(new HashSet<>(a.values()).size()==count);check(a.equals(layout.assign(p)));
+                    check(a.values().stream().allMatch(map.spawns()::contains));
+                    if(p.settings().teamMatch()){
+                        int blue=p.arena().stream().filter(f->f.side()==ArenaMatch.Side.BLUE).mapToInt(f->a.get(f.id()).x()).max().orElseThrow();
+                        int red=p.arena().stream().filter(f->f.side()==ArenaMatch.Side.RED).mapToInt(f->a.get(f.id()).x()).min().orElseThrow();check(blue<red);
+                    }
+                    rejects(()->layout.assign(new GamesLobby.Plan(p.settings(),Set.of(UUID.randomUUID()),p.arena(),p.royale(),false)));
+                }
+            }
+            var other=map.variants().contains(BR)?TEAM:BR;
+            rejects(()->layout.assign(plan(other,other==BR?16:12,other==BR?4:0)));
+        }
+        System.out.println("PvpTrialLayoutTest: "+checks+" checks passed");
+    }
+}
