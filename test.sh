@@ -163,3 +163,5 @@ java -ea -cp "$build" fr.reapxr.games.zombies.ZombieInfrastructureTest
 java -ea -cp "$build" fr.reapxr.games.core.ReapxrServerRuntimeTest
 
 java -ea -cp "$build" fr.reapxr.games.core.PvpTrialMapsTest
+
+java -ea -cp "$build" fr.reapxr.games.core.PvpTrialLayoutTest
