@@ -5,10 +5,13 @@ import fr.reapxr.games.core.ArenaSessionManager;
 import fr.reapxr.games.core.GameCoordinator;
 import fr.reapxr.games.core.MapRotation;
 import fr.reapxr.games.neoforge.MinecraftPvpTrialTerrain;
+import fr.reapxr.games.neoforge.ZombieChunkTickets;
+import fr.reapxr.games.zombies.ZombieArenaPlan;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Random;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.Map;
 import java.util.UUID;
@@ -19,6 +22,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.server.level.ServerLevel;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
@@ -27,17 +33,67 @@ import net.neoforged.neoforge.event.server.ServerStartedEvent;
 public final class PvpTerrainTests {
     private static final Path RESULT=Path.of("pvp-terrain-pass.txt");
 
-    void register(){NeoForge.EVENT_BUS.addListener(this::started);}
+    private ServerLevel level;
+    private ZombieChunkTickets warmTickets;
+    private UUID warmOwner;
+    private Set<ZombieArenaPlan.Chunk> warmChunks=Set.of();
+    private int waited;
+    private boolean done;
+
+    void register(){
+        NeoForge.EVENT_BUS.addListener(this::started);
+        NeoForge.EVENT_BUS.addListener(this::tick);
+    }
 
     private void started(ServerStartedEvent event){
         var server=event.getServer();
-        try {
+        try{
             Files.deleteIfExists(RESULT);
             var key=ResourceKey.create(Registries.DIMENSION,ResourceLocation.fromNamespaceAndPath("reapxr_native_tests","pvp_trial"));
-            var level=server.getLevel(key);
+            level=server.getLevel(key);
             if(level==null)throw new IOException("Missing PvP test dimension");
             rejects(()->MinecraftPvpTrialTerrain.prepare(server.overworld()),"Allowed generation outside the test dimension");
             level.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false,server);
+            var chunks=new HashSet<ZombieArenaPlan.Chunk>();
+            for(var map:PvpTrialMaps.definitions()){
+                var b=map.bounds();
+                for(int x=Math.floorDiv(b.min().x(),16);x<=Math.floorDiv(b.max().x(),16);x++)
+                    for(int z=Math.floorDiv(b.min().z(),16);z<=Math.floorDiv(b.max().z(),16);z++)
+                        chunks.add(new ZombieArenaPlan.Chunk(x,z));
+            }
+            warmChunks=Set.copyOf(chunks);
+            warmOwner=UUID.randomUUID();warmTickets=new ZombieChunkTickets(level);
+            if(!warmTickets.acquire(warmOwner,warmChunks))throw new IOException("Warm chunk reservation failed");
+        }catch(IOException|RuntimeException ex){
+            done=true;server.halt(false);throw new IllegalStateException("PvP warmup failed",ex);
+        }
+    }
+
+    private void tick(ServerTickEvent.Post event){
+        if(done||level==null)return;
+        var server=event.getServer();
+        try{
+            // FULL chunk block data is not proof that its entities have been loaded/tracked.
+            boolean loaded=warmChunks.stream().allMatch(c->level.areEntitiesLoaded(ChunkPos.asLong(c.x(),c.z()))
+                    &&level.isPositionEntityTicking(new BlockPos(c.x()*16,64,c.z()*16)));
+            if(!loaded){
+                if(++waited>600)throw new IOException("Timed out waiting for PvP entity chunks");
+                return;
+            }
+            done=true;
+            exercise(level);
+            warmTickets.release(warmOwner);
+            if(warmTickets.blocked())throw new IOException("Warm tickets still held");
+            Files.writeString(RESULT,"PASS: 228 physical spawn positions");
+            System.getLogger("REAPXR/PvP").log(System.Logger.Level.INFO,"PASS: 228 physical spawn positions");
+        }catch(IOException|RuntimeException ex){
+            done=true;throw new IllegalStateException("PvP dedicated server smoke failed",ex);
+        }finally{
+            if(done)server.halt(false);
+        }
+    }
+
+    private void exercise(ServerLevel level)throws IOException{
             var workspace=new PvpTrialWorkspace(level);
             var manager=new ArenaSessionManager(workspace,level.dimension().location().toString(),PvpTrialMaps.definitions());
             if(manager.catalog().stream().anyMatch(MapRotation.Arena::available))throw new IOException("Maps published before boot cleanup");
@@ -79,10 +135,10 @@ public final class PvpTerrainTests {
                     // Register a real native entity and verify that the workspace removes it
                     // before releasing the selected map and its chunk tickets.
                     probe.setPos(p.x()+.5,p.y(),p.z()+.5);probe.setNoAi(true);
-                    if(!level.addFreshEntity(probe))throw new IOException("Could not insert arena entity");
+                    if(!level.addFreshEntity(probe)||level.getEntity(probe.getUUID())!=probe)throw new IOException("Could not register arena entity in ticking chunk");
                     manager.freeze(session.id());manager.releasePlayer(session.id(),human);
                     manager.cleanup(session.id());
-                    if(!probe.isRemoved()||!workspace.idle()||!manager.idle()||manager.allowsEntry(dimension,human))throw new IOException("Arena cleanup not confirmed");
+                    if(!probe.isRemoved()||!workspace.idle()||!manager.idle()||manager.allowsEntry(dimension,human))throw new IOException("Arena cleanup not confirmed: removed="+probe.isRemoved()+", workspaceIdle="+workspace.idle()+", managerIdle="+manager.idle()+", entry="+manager.allowsEntry(dimension,human));
                     mounts++;
                 }finally{
                     if(!probe.isRemoved())probe.discard();
@@ -90,13 +146,6 @@ public final class PvpTerrainTests {
                 }
             }
             if(count!=228||mounts!=3)throw new IOException("Incomplete PvP terrain check");
-            Files.writeString(RESULT,"PASS: 228 physical spawn positions");
-            System.getLogger("REAPXR/PvP").log(System.Logger.Level.INFO,"PASS: 228 physical spawn positions");
-        }catch(IOException|RuntimeException ex){
-            throw new IllegalStateException("PvP dedicated server smoke failed",ex);
-        }finally{
-            server.halt(false);
-        }
     }
 
     @FunctionalInterface private interface Check{void run()throws IOException;}
