@@ -61,6 +61,11 @@ public final class ArenaWorkspaceTest {
             check(!manager.allowed(ctx("fieldorders:arena",new Block(101,10,8),player),PICKUP));check(!manager.allowed(ctx("minecraft:overworld",door,player),DROP));check(manager.allowed(ctx("minecraft:overworld",door,other),BREAK));check(!manager.allowsWorldMutation("fieldorders:arena"));check(manager.allowsWorldMutation("minecraft:overworld"));
             manager.releasePlayer(session.id(),player);check(manager.allowed(ctx("minecraft:overworld",door,player),BREAK));check(!manager.allowsEntry("fieldorders:arena",player));manager.cleanup(session.id());check(manager.active().isEmpty());
             var next=new GameCoordinator.Session(UUID.randomUUID(),GameCoordinator.Mode.DOMINATION,Set.of(player),GameCoordinator.Phase.PREPARING);check(manager.prepare(next,DOMINATION,2,Set.of("one"),new Random(2)).map().id().equals("two"));manager.start(next.id());manager.freeze(next.id());check(!manager.allowed(ctx("fieldorders:arena",door,player),DOOR));manager.cleanup(next.id());
+            var chosen=new GameCoordinator.Session(UUID.randomUUID(),GameCoordinator.Mode.DOMINATION,Set.of(player),GameCoordinator.Phase.PREPARING);
+            rejects(()->manager.prepare(chosen,DOMINATION,2,Set.of("one"),new Random(2),"missing"),IllegalStateException.class);check(manager.idle());
+            rejects(()->manager.prepare(chosen,DOMINATION,2,Set.of("one"),new Random(2),"unknown"),IllegalStateException.class);check(manager.idle());
+            rejects(()->manager.prepare(chosen,DOMINATION,4,Set.of("one"),new Random(2),"two"),IllegalStateException.class);check(manager.idle());
+            check(manager.prepare(chosen,DOMINATION,2,Set.of("one"),new Random(2),"two").map().id().equals("two"));manager.start(chosen.id());manager.cleanup(chosen.id());check(manager.idle());
         }finally{try(var files=Files.walk(temp)){for(Path f:files.sorted(Comparator.reverseOrder()).toList())Files.deleteIfExists(f);}}
         System.out.println("PASS: "+checks+" checks (map validation, workspace isolation, recovery, rotation, protection policy)");
     }
