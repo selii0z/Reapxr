@@ -23,9 +23,16 @@ public final class ArenaEffectsTest {
             var cat=ArmoryCatalog.base();var svc=new MilitaryProgressService(store,cat,l->100000,WeaponProgress::proposedCurve);UUID a=UUID.randomUUID(),b=UUID.randomUUID(),c=UUID.randomUUID(),mid=UUID.randomUUID();long m=store.allocateMatch();svc.loadOrCreate(a,DATE,42);svc.start(a,m,mid,MilitaryChallenges.Mode.DEATHMATCH,"rust",true,DATE);
             var match=new ArenaMatch(new ArenaMatch.Rules(ArenaMatch.Variant.TEAM,100,18000,100,false,100),List.of(new ArenaMatch.Fighter(a,ArenaMatch.Side.BLUE,false),new ArenaMatch.Fighter(b,ArenaMatch.Side.RED,true),new ArenaMatch.Fighter(c,ArenaMatch.Side.BLUE,true)));match.start();
             var events=new MilitaryCombatEvents(m,mid,MilitaryChallenges.Mode.DEATHMATCH,false,BotDifficulty.NORMAL,cat,svc,List.of(new Fighter(a,false,0,Set.of(Bonus.RECON,Bonus.JAMMER,Bonus.JUGGERNAUT),false),new Fighter(b,true,1,Set.of(),false),new Fighter(c,true,0,Set.of(),false)));
-            var bridge=new ArenaCombatBridge(match,events);var fx=new ArenaEffects(match,bridge,events);var al=load(p3,Offensive.FRAG,Tactical.FLASH);var bl=load(p,Offensive.C4,Tactical.STIM);var cl=load(p4,Offensive.SEMTEX,Tactical.TROPHY);
+            var bridge=new ArenaCombatBridge(match,events);var fx=new ArenaEffects(match,bridge,events);var al=load(p3,Offensive.FRAG,Tactical.FLASH);var bl=load(p,Offensive.FRAG,Tactical.STIM);var cl=load(p4,Offensive.SEMTEX,Tactical.TROPHY);
             fx.equip(a,al);fx.equip(b,bl);fx.equip(c,cl);rejects(()->fx.equip(a,al));check(fx.offensiveReady(a));var frag=fx.offensive(a);check(!fx.offensiveReady(a));rejects(()->fx.offensive(a));rejects(()->fx.resolve(frag.token(),Set.of(UUID.randomUUID()),DATE));fx.resolve(frag.token(),Set.of(b,c),DATE);check(score(match,b).health()==48);check(score(match,c).health()==100);rejects(()->fx.resolve(frag.token(),Set.of(b),DATE));
-            check(fx.tactical(b).isEmpty());check(score(match,b).health()==88);rejects(()->fx.tactical(b));var flash=fx.tactical(a).orElseThrow();fx.resolve(flash.token(),Set.of(b,c),DATE);check(fx.active(b,ArenaEffects.Effect.FLASH));check(!fx.active(c,ArenaEffects.Effect.FLASH));check(fx.feedback(b).flashTicks()==60);check(fx.feedback(c).equals(CombatFeedback.Status.NONE));fx.tactical(c);for(int i=0;i<3;i++)check(fx.intercept(c));check(!fx.intercept(c));
+            check(fx.tactical(b).isEmpty());check(score(match,b).health()==88);rejects(()->fx.tactical(b));var flash=fx.tactical(a).orElseThrow();fx.resolve(flash.token(),Set.of(b,c),DATE);check(fx.active(b,ArenaEffects.Effect.FLASH));check(!fx.active(c,ArenaEffects.Effect.FLASH));check(fx.feedback(b).flashTicks()==60);check(fx.feedback(c).equals(CombatFeedback.Status.NONE));var trophy=fx.tactical(c).orElseThrow();var placed=new ArenaDefinition.Block(10,64,10);
+            check(!fx.active(c,ArenaEffects.Effect.TROPHY));rejects(()->fx.resolve(trophy.token(),Set.of(),DATE));
+            check(!fx.resolve(trophy.token(),Set.of(),DATE,placed).intercepted());check(fx.active(c,ArenaEffects.Effect.TROPHY));
+            rejects(()->fx.resolve(trophy.token(),Set.of(),DATE,placed));
+            var friendly=fx.offensive(c);check(!fx.resolve(friendly.token(),Set.of(),DATE,placed).intercepted());
+            var edge=new ArenaDefinition.Block(15,64,10);var distant=new ArenaDefinition.Block(16,64,10);
+            var incoming=fx.offensive(b);check(fx.resolve(incoming.token(),Set.of(c),DATE,edge).intercepted());check(score(match,c).health()==100);
+            rejects(()->fx.resolve(incoming.token(),Set.of(c),DATE,placed));
             check(fx.radar(a).enemies().isEmpty());rejects(()->fx.bonus(a,Bonus.RECON,DATE));
             var gun=new Gun("tacz:m4a1",false,true,false);
             for(int i=1;i<=30;i++){
@@ -34,7 +41,15 @@ public final class ArenaEffectsTest {
                 if(i==4){fx.bonus(a,Bonus.JAMMER,DATE);check(!fx.radar(a).jammed());}
                 if(i==12){fx.bonus(a,Bonus.JUGGERNAUT,DATE);check(fx.active(a,ArenaEffects.Effect.JUGGERNAUT));}
                 if(i==30)break;
-                for(int j=0;j<60;j++)bridge.tick(List.of(),DATE);check(match.respawn(b,true));fx.equip(b,bl);match.attack(b);fx.cleanup();
+                for(int j=0;j<60;j++)bridge.tick(List.of(),DATE);check(match.respawn(b,true));
+                if(i==3)check(fx.radar(a).enemies().isEmpty()); // no stale perks between respawn and equip
+                fx.equip(b,bl);match.attack(b);fx.cleanup();
+                if(i<=4){var thrown=fx.offensive(b);
+                    if(i==1){check(!fx.resolve(thrown.token(),Set.of(),DATE,distant).intercepted());check(fx.active(c,ArenaEffects.Effect.TROPHY));}
+                    else {check(fx.resolve(thrown.token(),Set.of(c),DATE,placed).intercepted()==(i<4));
+                        if(i<4){check(score(match,c).health()==100);check(fx.active(c,ArenaEffects.Effect.TROPHY)==(i==2));}
+                        else check(score(match,c).health()==20);}
+                }
                 if(i==3){check(fx.radar(c).enemies().contains(b));check(!fx.active(b,ArenaEffects.Effect.FLASH));check(fx.feedback(b).equals(CombatFeedback.Status.NONE));}
                 if(i==4)check(fx.radar(b).jammed());
                 if(i==12){check(bridge.hit(b,a,20,false,Cause.GUN,gun,false,DATE).hit().dealt()==10);}
