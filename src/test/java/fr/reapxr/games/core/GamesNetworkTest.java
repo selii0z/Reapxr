@@ -17,14 +17,14 @@ public final class GamesNetworkTest {
         UUID a=UUID.randomUUID(),b=UUID.randomUUID(),outsider=UUID.randomUUID(),bot=UUID.randomUUID(),token=UUID.randomUUID();
         var rules=ArenaMatch.Rules.standard(ArenaMatch.Variant.TEAM);
         var custom=new GamesLobby.Settings(TEAM,GamesLobby.Preset.CUSTOM,8,0,BotDifficulty.ELITE,true,rules,Set.of("tacz:m4a1"),false,true,false);
-        for(Request r:List.of(new Open(),new Configure(token,9,custom),new ChooseSide(token,3,ArenaMatch.Side.BLUE),new Launch(token,6),new Configure(token,0,GamesLobby.Settings.quick(BR)))){
+        for(Request r:List.of(new Open(),new Configure(token,9,custom),new ChooseSide(token,3,ArenaMatch.Side.BLUE),new Launch(token,6),new Launch(token,7,"terminal"),new Configure(token,0,GamesLobby.Settings.quick(BR)))){
             byte[] p=encodeRequest(r);ok(decodeRequest(p).equals(r));
             for(int len=0;len<p.length;len++){byte[] truncated=Arrays.copyOf(p,len);rejects(IOException.class,()->decodeRequest(truncated));}
             rejects(IOException.class,()->decodeRequest(Arrays.copyOf(p,p.length+1)));rejects(IOException.class,()->decodeResponse(p));
         }
         byte[] open=encodeRequest(new Open());byte[] wrong=open.clone();wrong[4]=99;rejects(IOException.class,()->decodeRequest(wrong));wrong[4]=1;wrong[6]=99;rejects(IOException.class,()->decodeRequest(wrong));rejects(IOException.class,()->decodeRequest(new byte[MAX_REQUEST+1]));
-        var party=new PartyRegistry();var cat=ArmoryCatalog.base();var coord=new GameCoordinator();var calls=new AtomicInteger();
-        var lobby=new GamesLobby(party,cat,()->new GamesLobby.Policy(EnumSet.allOf(GameCoordinator.Mode.class),100,100),()->List.of(new MapRotation.Arena("terminal",Set.of(TEAM,DOMINATION),2,64,true)),id->true,()->coord.active().isEmpty(),plan->{calls.incrementAndGet();return coord.reserve(plan.settings().mode(),plan.humans()).id();});
+        var party=new PartyRegistry();var cat=ArmoryCatalog.base();var coord=new GameCoordinator();var calls=new AtomicInteger();var selectedMap=new AtomicReference<String>();
+        var lobby=new GamesLobby(party,cat,()->new GamesLobby.Policy(EnumSet.allOf(GameCoordinator.Mode.class),100,100),()->List.of(new MapRotation.Arena("terminal",Set.of(TEAM,DOMINATION),2,64,true)),id->true,()->coord.active().isEmpty(),plan->{calls.incrementAndGet();selectedMap.set(plan.mapId());return coord.reserve(plan.settings().mode(),plan.humans()).id();});
         var net=new GamesNetwork(lobby,coord::active);var ca=net.attach(a);var cb=net.attach(b);var co=net.attach(outsider);var client=new GamesNetwork.ClientState();
         byte[] first=net.receive(ca,open,0).orElseThrow();ok(client.accept(first));ok(!client.accept(first));var initial=client.lobby().orElseThrow();ok(initial.draft().leader().equals(a));ok(!initial.canLaunch());
         party.invite(a,b,0,100);party.accept(b,initial.draft().party(),1,64);var joined=((Lobby)request(net,cb,new Open(),1)).view();ok(!joined.leader());
@@ -35,7 +35,8 @@ public final class GamesNetworkTest {
         var blue=((Lobby)request(net,ca,new ChooseSide(dom.draft().token(),dom.draft().revision(),ArenaMatch.Side.BLUE),1)).view();
         var ready=((Lobby)request(net,cb,new ChooseSide(blue.draft().token(),blue.draft().revision(),ArenaMatch.Side.BLUE),1)).view();
         error(request(net,cb,new Launch(ready.draft().token(),ready.draft().revision()),1),GamesWire.Error.FORBIDDEN);
-        byte[] start=net.receive(ca,encodeRequest(new Launch(ready.draft().token(),ready.draft().revision())),1).orElseThrow();ok(client.accept(start));UUID id=client.started().orElseThrow();ok(calls.get()==1);ok(client.lobby().isEmpty());
+        error(request(net,ca,new Launch(ready.draft().token(),ready.draft().revision(),"missing"),1),GamesWire.Error.STALE_OR_BUSY);ok(calls.get()==0);
+        byte[] start=net.receive(ca,encodeRequest(new Launch(ready.draft().token(),ready.draft().revision(),"terminal")),1).orElseThrow();ok(client.accept(start));UUID id=client.started().orElseThrow();ok(calls.get()==1);ok("terminal".equals(selectedMap.get()));ok(client.lobby().isEmpty());
         error(request(net,ca,new Launch(ready.draft().token(),ready.draft().revision()),1),GamesWire.Error.STALE_OR_BUSY);ok(calls.get()==1);
         coord.advance(id,GameCoordinator.Phase.INTRO);coord.advance(id,GameCoordinator.Phase.RUNNING);
         Path dir=Files.createTempDirectory("fo-net");try(var store=new MilitaryProfileStore(dir)){
