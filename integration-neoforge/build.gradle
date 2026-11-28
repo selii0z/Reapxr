@@ -17,11 +17,25 @@ sourceSets {
         runtimeClasspath += sourceSets.main.runtimeClasspath
     }
 }
+// Compile the optional guards against the same native API without packaging them.
+sourceSets {
+    optionalMixins {
+        java.srcDir 'optional-mixins'
+        resources {
+            srcDir 'optional-mixins'
+            include 'reapxr.curios.mixins.json'
+        }
+        compileClasspath = sourceSets.main.output + sourceSets.main.compileClasspath
+    }
+}
 neoForge {
     version = project.neo_version
     mods {
         reapxr { sourceSet sourceSets.main }
-        reapxr_native_tests { sourceSet sourceSets.nativeTest }
+        reapxr_native_tests {
+            sourceSet sourceSets.nativeTest
+            sourceSet sourceSets.optionalMixins
+        }
     }
     runs {
         gameTestServer {
@@ -36,13 +50,6 @@ neoForge {
 }
 sourceSets.main.java.srcDir('../src/main/java')
 sourceSets.main.resources.srcDir('../src/main/resources')
-// Compile the optional guards against the same native API without packaging or activating them.
-sourceSets {
-    optionalMixins {
-        java.srcDir 'optional-mixins'
-        compileClasspath = sourceSets.main.output + sourceSets.main.compileClasspath
-    }
-}
 tasks.named('check') { dependsOn tasks.named('compileOptionalMixinsJava') }
 repositories {
     mavenCentral()

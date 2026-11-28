@@ -5,3 +5,6 @@ license="All Rights Reserved"
 modId="reapxr_native_tests"
 version="1"
 displayName="REAPXR native tests"
+
+[[mixins]]
+config="reapxr.curios.mixins.json"

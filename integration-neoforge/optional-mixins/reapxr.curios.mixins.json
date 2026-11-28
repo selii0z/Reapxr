@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "fr.reapxr.games.neoforge.curios.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["CuriosPacketsMixin"]
+}
