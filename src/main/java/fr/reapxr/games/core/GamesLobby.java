@@ -35,8 +35,9 @@ public final class GamesLobby {
         public View{compatibleMaps=List.copyOf(compatibleMaps);issues=List.copyOf(issues);}
         public boolean canLaunch(){return leader&&!busy&&issues.isEmpty();}
     }
-    public record Plan(Settings settings, Set<UUID> humans,List<ArenaMatch.Fighter> arena,List<RoyaleMatch.Fighter> royale,boolean progressionEligible){
-        public Plan{humans=Set.copyOf(humans);arena=List.copyOf(arena);royale=List.copyOf(royale);}
+    public record Plan(Settings settings, Set<UUID> humans,List<ArenaMatch.Fighter> arena,List<RoyaleMatch.Fighter> royale,boolean progressionEligible,String mapId){
+        public Plan(Settings settings,Set<UUID> humans,List<ArenaMatch.Fighter> arena,List<RoyaleMatch.Fighter> royale,boolean progressionEligible){this(settings,humans,arena,royale,progressionEligible,null);}
+        public Plan{humans=Set.copyOf(humans);arena=List.copyOf(arena);royale=List.copyOf(royale);validateMapId(mapId);}
     }
     /** Must reserve and prepare through ServerMatchLifecycle on this same thread, checking actual map availability.
      * It must not bypass legacy Zombies guard or restore/cleanup requirements. */
@@ -46,6 +47,9 @@ public final class GamesLobby {
     private final Supplier<Policy> policy; private final Supplier<List<MapRotation.Arena>> maps;
     private final Predicate<UUID> online; private final BooleanSupplier available; private final Launcher launcher;
     private final Map<UUID,Draft> drafts=new HashMap<>();
+    // PartyRegistry replaces its immutable snapshot on every membership mutation.
+    private final Map<UUID,PartyRegistry.Party> observedParties=new HashMap<>();
+    static void validateMapId(String id){if(id!=null&&!id.matches("[a-z0-9][a-z0-9_-]{0,63}"))throw new IllegalArgumentException("Invalid map ID");}
     public GamesLobby(PartyRegistry parties, ArmoryCatalog catalog,Supplier<Policy> policy,Supplier<List<MapRotation.Arena>> maps,
                       Predicate<UUID> online,BooleanSupplier available,Launcher launcher){
         this.parties=Objects.requireNonNull(parties);this.catalog=Objects.requireNonNull(catalog);this.policy=Objects.requireNonNull(policy);
@@ -56,11 +60,12 @@ public final class GamesLobby {
     public View open(UUID sender){thread();if(!online.test(sender))throw new SecurityException("Offline player");
         var p=parties.of(sender).orElseGet(()->parties.create(sender)); return view(sender,sync(p));}
     /** Call on group change/disband to prune abandoned drafts. */
-    public void prune(){thread();drafts.entrySet().removeIf(e->parties.of(e.getValue().leader()).filter(p->p.id().equals(e.getKey())).isEmpty()&&e.getValue().members().stream().noneMatch(m->parties.of(m).filter(p->p.id().equals(e.getKey())).isPresent()));}
-    private Draft sync(PartyRegistry.Party p){var old=drafts.get(p.id());
+    public void prune(){thread();drafts.entrySet().removeIf(e->parties.of(e.getValue().leader()).filter(p->p.id().equals(e.getKey())).isEmpty()&&e.getValue().members().stream().noneMatch(m->parties.of(m).filter(p->p.id().equals(e.getKey())).isPresent()));observedParties.keySet().retainAll(drafts.keySet());}
+    private Draft sync(PartyRegistry.Party p){var old=drafts.get(p.id());var observed=observedParties.put(p.id(),p);
         if(old==null){var d=new Draft(p.id(),UUID.randomUUID(),0,p.leader(),p.members(),Settings.quick(Variant.TEAM),Map.of());drafts.put(p.id(),d);return d;}
-        if(old.members().equals(p.members())&&old.leader().equals(p.leader()))return old;
-        var sides=new HashMap<>(old.sides());sides.keySet().retainAll(p.members());return save(old,p.leader(),p.members(),old.settings(),sides);
+        if(observed==p)return old;
+        // Even a leave/rejoin that produces the same roster must invalidate the old token revision.
+        return save(old,p.leader(),p.members(),old.settings(),Map.of());
     }
     private Draft save(Draft old,UUID leader,List<UUID> members,Settings settings,Map<UUID,ArenaMatch.Side> sides){
         var d=new Draft(old.party(),old.token(),Math.incrementExact(old.revision()),leader,members,settings,sides);drafts.put(d.party(),d);return d;
@@ -100,8 +105,10 @@ public final class GamesLobby {
         if(compatible.isEmpty())issues.add("Aucune carte compatible installée");
         return new View(d,d.leader().equals(sender),!available.getAsBoolean(),compatible,issues);
     }
-    public UUID launch(UUID sender,UUID token,long revision)throws IOException{var d=require(sender,token,revision,true);validate(d.settings());
-        if(!view(sender,d).canLaunch())throw new IllegalStateException("Lobby not launchable");var s=d.settings();var humans=new LinkedHashSet<>(d.members());var used=new HashSet<>(humans);
+    public UUID launch(UUID sender,UUID token,long revision)throws IOException{return launch(sender,token,revision,null);}
+    public UUID launch(UUID sender,UUID token,long revision,String mapId)throws IOException{var d=require(sender,token,revision,true);validate(d.settings());validateMapId(mapId);
+        var current=view(sender,d);if(!current.canLaunch())throw new IllegalStateException("Lobby not launchable");
+        if(mapId!=null&&!current.compatibleMaps().contains(mapId))throw new IllegalStateException("Selected map unavailable");var s=d.settings();var humans=new LinkedHashSet<>(d.members());var used=new HashSet<>(humans);
         var arena=new ArrayList<ArenaMatch.Fighter>();var royale=new ArrayList<RoyaleMatch.Fighter>();
         if(s.variant()==Variant.BR){for(UUID h:humans)royale.add(new RoyaleMatch.Fighter(h,0,false));for(int i=humans.size();i<s.fighters();i++)royale.add(new RoyaleMatch.Fighter(botId(used),i/s.squadSize(),true));}
         else {for(UUID h:humans)arena.add(new ArenaMatch.Fighter(h,s.teamMatch()?d.sides().get(h):null,false));
@@ -109,7 +116,7 @@ public final class GamesLobby {
             else for(int i=humans.size();i<s.fighters();i++)arena.add(new ArenaMatch.Fighter(botId(used),null,true));}
         // Conservative anti-farm provisional policy: only standard combat settings qualify; valid fighter formats and difficulty remain eligible.
         var q=Settings.quick(s.variant());boolean eligible=Objects.equals(s.rules(),q.rules())&&s.allowedWeapons().isEmpty()&&s.perks()&&s.equipment()&&s.streaks();
-        var plan=new Plan(s,humans,arena,royale,eligible);
+        var plan=new Plan(s,humans,arena,royale,eligible,mapId);
         // Invalidate repeated launch requests even if the native launch fails. Reopening provides fresh revision.
         save(d,d.leader(),d.members(),s,d.sides());return Objects.requireNonNull(launcher.launch(plan));
     }
