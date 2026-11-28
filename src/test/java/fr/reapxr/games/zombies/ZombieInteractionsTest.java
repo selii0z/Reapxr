@@ -41,20 +41,27 @@ public final class ZombieInteractionsTest {
         check(gate.use(P, MACHINE, 300) == DENIED); check(r.balance(P) == balance);
         w.visible = true;
         check(gate.use(P, MACHINE, 300) == OK); balance -= ZombieShopRules.BOX_PRICE;
-        check(gate.use(P, MACHINE, 300) == WAITING); check(r.balance(P) == balance);
+        check(gate.use(P, MACHINE, 300) == DENIED); check(r.balance(P) == balance);
+        r.tick(); check(gate.use(P, MACHINE, 300) == WAITING); check(r.balance(P) == balance);
         for (int tick = 0; tick < ZombieShopRules.BOX_DELAY; tick++) r.tick();
         var pending = r.commerce().mystery(P).orElseThrow();
         w.full = true;
         check(gate.use(P, MACHINE, 300) == FAILED); check(r.balance(P) == balance);
         check(r.commerce().mystery(P).orElseThrow().equals(pending)); check(w.delivered == 0);
         w.full = false;
-        check(gate.use(P, MACHINE, 300) == OK); check(r.balance(P) == balance);
+        check(gate.use(P, MACHINE, 300) == DENIED); check(w.delivered == 0);
+        r.tick(); check(gate.use(P, MACHINE, 300) == OK); check(r.balance(P) == balance);
         check(r.commerce().mystery(P).isEmpty()); check(w.delivered == 1);
-        check(gate.use(P, MACHINE, 301) == OK); balance -= ZombieShopRules.PACK_PRICE;
-        check(gate.use(P, MACHINE, 301) == FAILED); check(r.balance(P) == balance);
+        check(gate.use(P, MACHINE, 300) == DENIED); check(r.balance(P) == balance);
+        check(r.commerce().mystery(P).isEmpty()); check(w.delivered == 1);
+        check(gate.use(P, MACHINE, 301) == DENIED); check(r.balance(P) == balance);
+        r.tick(); check(gate.use(P, MACHINE, 301) == OK); balance -= ZombieShopRules.PACK_PRICE;
+        check(gate.use(P, MACHINE, 301) == DENIED); check(r.balance(P) == balance);
+        r.tick(); check(gate.use(P, MACHINE, 301) == FAILED); check(r.balance(P) == balance);
         for (var perk : ZombieRules.PERKS) {
-            check(gate.use(P, MACHINE, perk.id()) == OK); balance -= perk.price();
-            check(gate.use(P, MACHINE, perk.id()) == UNAVAILABLE); check(r.balance(P) == balance);
+            r.tick(); check(gate.use(P, MACHINE, perk.id()) == OK); balance -= perk.price();
+            check(gate.use(P, MACHINE, perk.id()) == DENIED); check(r.balance(P) == balance);
+            r.tick(); check(gate.use(P, MACHINE, perk.id()) == UNAVAILABLE); check(r.balance(P) == balance);
         }
         check(r.begin());
         var spawn = r.requestSpawn().orElseThrow(); var mob = new UUID(7, serial);
@@ -79,7 +86,7 @@ public final class ZombieInteractionsTest {
         r.presence(P,true,false);check(!gate.authorize(P,SHOP,0));check(r.begin());check(r.activateDouble(P));long serial=1;
         for(int wave=1;wave<=5;wave++){while(r.fighting()){var s=r.requestSpawn().orElseThrow();var id=new UUID(9,serial++);check(r.confirmSpawn(s,id));check(r.death(id,s.token(),P));}if(wave<5){for(int i=0;i<100;i++)r.tick();check(r.begin());}}
         r.presence(P,true,true);long points=r.balance(P);check(points>=5000);w.full=true;check(r.commerce().buy(P,200,5,gate)==FAILED);check(r.balance(P)==points);check(w.delivered==0);w.full=false;check(r.commerce().buy(P,200,5,gate)==OK);check(w.delivered==150);check(r.balance(P)==points-750);
-        check(gate.use(P,MACHINE,300)==OK);check(gate.use(P,MACHINE,300)==WAITING);for(int i=0;i<40;i++)r.tick();check(gate.use(P,MACHINE,300)==OK);check(w.delivered==151);
+        check(gate.use(P,MACHINE,300)==OK);check(gate.use(P,MACHINE,300)==DENIED);r.tick();check(gate.use(P,MACHINE,300)==WAITING);for(int i=0;i<40;i++)r.tick();check(gate.use(P,MACHINE,300)==OK);check(w.delivered==151);
         check(gate.use(P,GATE,500)==OK);check(r.commerce().stage()==1);check(gate.use(P,GATE,500)==UNAVAILABLE);gate.close();check(!gate.authorize(P,SHOP,0));check(gate.use(P,MACHINE,301)==DENIED);
         var empty=new ZombieInventoryPlan.Slot(true,false,0,64);var mixed=new ZombieInventoryPlan.Slot(false,true,60,64);var unrelated=new ZombieInventoryPlan.Slot(false,false,1,1);
         var slots=List.of(empty,mixed,unrelated);check(ZombieInventoryPlan.insert(slots,68,64).orElseThrow().equals(List.of(new ZombieInventoryPlan.Addition(1,4),new ZombieInventoryPlan.Addition(0,64))));check(ZombieInventoryPlan.insert(slots,69,64).isEmpty());
