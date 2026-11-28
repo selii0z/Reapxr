@@ -27,11 +27,19 @@ public final class ArenaSessionManager {
     public Optional<Active> active(){return Optional.ofNullable(active);}
     public List<MapRotation.Arena> catalog(){return maps.values().stream().map(m->m.rotationEntry(workspace.available(m))).toList();}
     public Active prepare(GameCoordinator.Session session,MapRotation.Variant variant,int fighters,Set<String> featured,RandomGenerator random)throws IOException{
+        return prepare(session,variant,fighters,featured,random,null);
+    }
+    public Active prepare(GameCoordinator.Session session,MapRotation.Variant variant,int fighters,Set<String> featured,RandomGenerator random,String mapId)throws IOException{
         if(active!=null||preparing!=null)throw new IllegalStateException("Arena reserved");
         if(session.phase()!=GameCoordinator.Phase.PREPARING||fighters<session.players().size()||!compatible(session.mode(),variant))throw new IllegalArgumentException("Session settings incompatible");
         if(variant==MapRotation.Variant.BR&&!Set.of(16,32,64,100).contains(fighters))throw new IllegalArgumentException("Unsupported BR format");
         if((variant==MapRotation.Variant.TEAM||variant==MapRotation.Variant.DOMINATION||variant==MapRotation.Variant.GRANDE_DOMINATION)&&fighters%2!=0)throw new IllegalArgumentException("Team format requires even roster");
-        var selected=rotation.select(variant,fighters,catalog(),featured,random);var map=maps.get(selected.id());
+        GamesLobby.validateMapId(mapId);
+        var available=catalog();
+        var selected=mapId==null?rotation.select(variant,fighters,available,featured,random):available.stream()
+                .filter(a->a.id().equals(mapId)&&a.available()&&a.variants().contains(variant)&&fighters>=a.min()&&fighters<=a.max())
+                .findFirst().orElseThrow(()->new IllegalStateException("Selected map unavailable"));
+        var map=maps.get(selected.id());
         preparing=session.id();workspace.prepare(session.id(),map);active=new Active(session.id(),map,variant,session.players(),false);preparing=null;return active;
     }
     private static boolean compatible(GameCoordinator.Mode mode,MapRotation.Variant variant){return switch(mode){case ZOMBIES->false;case BATTLE_ROYALE->variant==MapRotation.Variant.BR;case DOMINATION->variant==MapRotation.Variant.DOMINATION||variant==MapRotation.Variant.GRANDE_DOMINATION;case MATCH_A_MORT->variant==MapRotation.Variant.INDIVIDUAL||variant==MapRotation.Variant.TEAM;};}
