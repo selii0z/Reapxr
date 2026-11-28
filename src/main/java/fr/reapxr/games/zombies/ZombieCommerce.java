@@ -100,12 +100,19 @@ public final class ZombieCommerce {
         var power=ZombieRules.power(random.nextInt(100),random.nextInt(4),true);
         if(power!=null){long id=++nextDrop;drops.put(id,new Drop(id,origin,power,run.clock()+ZombieRules.POWER_LIFETIME));}
     }
-    public Status collect(UUID id,long dropId,Port p){return action(()->{
+    public Status collect(UUID id,long dropId,Port p){
+        return collect(id,dropId,()->allowed(id,Access.PICKUP,dropId,p),d->p.power(id,d));
+    }
+    /** Package-private: only the combat controller may call after validating a physical pickup. */
+    Status collectPhysical(UUID id,long dropId,java.util.function.Predicate<Drop> effect){
+        return collect(id,dropId,()->run.canInteract(id,false,true),effect);
+    }
+    private Status collect(UUID id,long dropId,java.util.function.BooleanSupplier authorize,java.util.function.Predicate<Drop> effect){return action(()->{
         expire();Drop d=drops.get(dropId);
         if(d==null)return Status.UNAVAILABLE;
-        if(!allowed(id,Access.PICKUP,dropId,p))return Status.DENIED;
+        if(!authorize.getAsBoolean())return Status.DENIED;
         // Native adapter owns physical collection, ammunition and elimination events.
-        if(!p.power(id,d))return Status.FAILED;
+        if(!effect.test(d))return Status.FAILED;
         drops.remove(dropId);
         if(d.power()==ZombieRules.Power.DOUBLE)run.activateDouble(id);
         if(d.power()==ZombieRules.Power.INSTA)instaUntil=run.clock()+ZombieRules.POWER_DURATION;
