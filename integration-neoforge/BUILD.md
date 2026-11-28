@@ -53,13 +53,14 @@ Après le premier build, le test natif s’exécute depuis `integration-neoforge
 ./gradlew runGameTestServer -Pneo_version=21.1.249 -Ptacz_jar="$PWD/.gradle/reapxr/tacz-neoforge-1.21.1-1.2.0.jar"
 ```
 
-Les scénarios natifs couvrent cinq parcours avec TaCZ et Curios 9.5.1 chargés.
+Les scénarios natifs couvrent six parcours avec TaCZ et Curios 9.5.1 chargés.
 
 - Capture et restauration de l’inventaire vanilla, avec refus d’un curseur occupé et d’une sauvegarde mal formée.
 - Arène Zombies provisoire. Réservation des chunks, entrée avec le kit TaCZ, traversée de la boutique, refus des destinations immergées, première vague terminée avec de vrais dégâts Minecraft. Le scénario vérifie le score des décès NeoForge, le refus des décès annulés ou répétés, la suppression des récompenses vanilla, la restauration des objets et la libération des chunks.
 - Combat d’une escouade Zombies. Des projectiles TaCZ créés côté serveur après téléportation vérifient la collision, la cohérence de l’arme, le blocage des tirs à travers la limite de l’arène et le score après un impact amélioré. Des attaques Minecraft vérifient aussi l’absorption, la mise à terre, la réanimation, le passage en spectateur et la restauration des deux joueurs. Avec Curios, la sauvegarde restitue les accessoires, les cosmétiques et les réglages de rendu. Le test vérifie aussi le refus d’une sauvegarde invalide et des changements d’équipement par l’API Curios pendant la partie.
 - Paquets Curios 9.5.1 via le registre réseau NeoForge. Les actions normales fonctionnent en survie. Le filtre bloque les mutations pendant la réservation Zombies et la récupération. Une action en attente est vérifiée au moment de son exécution sur le thread serveur.
 - Préparation du kit Battle Royale et validation de sa réserve de munitions avec l’API TaCZ.
+- Comptoir Zombies. Le scénario vérifie l’achat d’une arme et de munitions, le remboursement si l’inventaire est plein et le refus d’une requête répétée ou envoyée depuis un emplacement inaccessible.
 
 Les scénarios construisent leurs propres ports de test. Le bootstrap de diagnostic laisse les parties désactivées. Les mixins d’inventaire Minecraft et Curios sont activés par le mod de test et s’appuient sur le verrou commun de REAPXR. La compatibilité avec le modpack AllTheMons complet reste à vérifier.
 
@@ -77,7 +78,9 @@ Depuis `integration-neoforge`, lancer le serveur de développement dédié.
 ./gradlew runZombieTrialServer -Pneo_version=21.1.249 -Ptacz_jar="$PWD/.gradle/reapxr/tacz-neoforge-1.21.1-1.2.0.jar"
 ```
 
-L’instance utilise `run/zombie-trial` pour le monde et l’état de récupération. Connecter un client de développement avec TaCZ 1.2.0 et Curios 9.5.1, ouvrir `/reapxr`, puis sélectionner **Zombies**, **Lancer le mode** et **Carte 1**. **Préparer la partie** transfère le joueur dans l’arène avec le kit TaCZ. Rouvrir le salon pour lancer la vague ou quitter la partie. La zone sécurisée sert à vérifier les déplacements. Les achats et les cartes 2 et 3 restent à raccorder à ce scénario.
+L’instance utilise `run/zombie-trial` pour le monde et l’état de récupération. Connecter un client de développement avec TaCZ 1.2.0 et Curios 9.5.1, ouvrir `/reapxr`, puis sélectionner **Zombies**, **Lancer le mode** et **Carte 1**. **Préparer la partie** transfère le joueur dans l’arène avec le kit TaCZ. Rouvrir le salon pour lancer la vague ou quitter la partie.
+
+Entre deux vagues, sélectionner **Zone sécurisée**, puis faire un clic droit sur le comptoir en émeraude avec la main vide. La boutique vend les armes et les munitions TaCZ contre les points gagnés en partie. Pour reprendre le combat, fermer la boutique et sélectionner **Arène** dans le salon. Les machines spéciales et les cartes 2 et 3 restent à raccorder à ce scénario.
 
 Lors de l’essai depuis le client, les tirs TaCZ ont terminé la première vague et le HUD a affiché cinq éliminations et 500 points. Le retour en survie a restauré l’état d’entrée.
 

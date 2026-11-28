@@ -10,7 +10,7 @@ import java.io.IOException;
 import java.util.Objects;
 import static fr.reapxr.games.core.MilitaryVisualTheme.*;
 
-/** Native candidate: server opens on merchant interaction; never fabricates local inventory or points. */
+/** Displays the shop snapshot sent by the server after interacting with the counter. */
 public final class ZombieShopScreen extends Screen {
     private final ZombieShopClient shop;
     private final Object connection;
@@ -36,6 +36,7 @@ public final class ZombieShopScreen extends Screen {
     }
     @Override public void tick(){if(minecraft.getConnection()!=connection||shop.view().isEmpty()){onClose();return;}if(shop.busy()){if(++waitTicks==100)error="Pas de réponse : fermez puis rouvrez la boutique.";}if(!Objects.equals(rendered,shop.view().orElse(null))||renderedBusy!=shop.busy())rebuild();}
     @Override public void render(GuiGraphics g,int mx,int my,float dt){MilitaryTheme.background(g,width,height);g.drawCenteredString(font,"REAPXR — BOUTIQUE ZOMBIES",width/2,8,0xFFFF565D);if(rendered!=null)g.drawCenteredString(font,"Vague "+rendered.wave()+"  ·  "+rendered.points()+" POINTS",width/2,25,GOLD);super.render(g,mx,my,dt);String state=!error.isEmpty()?error:shop.busy()?"Synchronisation…":rendered==null?"":switch(rendered.status()){case FAILED->"Achat échoué, points conservés";case UNAVAILABLE->"Offre indisponible";case DENIED->"Action refusée";default->"";};if(!state.isEmpty())g.drawCenteredString(font,font.plainSubstrByWidth(state,Math.max(1,width-8)),width/2,height-34,MUTED);}
+    @Override public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {}
     @Override public boolean isPauseScreen(){return false;}
     @Override public void onClose(){shop.close();minecraft.setScreen(null);}
     /** One endpoint for the current client connection; stale responses never open a closed shop. */

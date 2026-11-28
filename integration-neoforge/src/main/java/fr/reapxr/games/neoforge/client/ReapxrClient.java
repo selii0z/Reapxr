@@ -21,6 +21,7 @@ public final class ReapxrClient {
         NeoForge.EVENT_BUS.addListener(this::commands);
         var cache = new ZombieHudCache();
         ReapxrMod.bindZombieHud(new ZombieHudEndpoint(cache));
+        ReapxrMod.bindZombieShopClient(new ZombieShopScreen.Endpoint());
         new ZombieHudRenderer(cache, endpoint::hudProfiles).register(NeoForge.EVENT_BUS);
     }
 

@@ -1,5 +1,7 @@
 package fr.reapxr.games.neoforge;
 
+import java.util.Objects;
+import java.util.Optional;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
@@ -9,13 +11,26 @@ import net.neoforged.neoforge.common.NeoForge;
 public final class ReapxrMod {
     public static final String ID="reapxr";
     private static volatile ZombieHudPayloads.ClientEndpoint zombieHud = (listener, bytes) -> {};
+    private static volatile ZombieShopPayloads.ServerEndpoint zombieShopServer = (player, connection, bytes) -> Optional.empty();
+    private static volatile ZombieShopPayloads.ClientEndpoint zombieShopClient = (connection, bytes) -> {};
 
     public static void bindZombieHud(ZombieHudPayloads.ClientEndpoint endpoint) {
-        zombieHud = java.util.Objects.requireNonNull(endpoint);
+        zombieHud = Objects.requireNonNull(endpoint);
+    }
+
+    public static void bindZombieShopServer(ZombieShopPayloads.ServerEndpoint endpoint) {
+        zombieShopServer = Objects.requireNonNull(endpoint);
+    }
+
+    public static void bindZombieShopClient(ZombieShopPayloads.ClientEndpoint endpoint) {
+        zombieShopClient = Objects.requireNonNull(endpoint);
     }
 
     public ReapxrMod(IEventBus modBus){
         modBus.addListener(new ZombieHudPayloads((listener, bytes) -> zombieHud.receive(listener, bytes))::register);
+        modBus.addListener(new ZombieShopPayloads(
+                (player, connection, bytes) -> zombieShopServer.receive(player, connection, bytes),
+                (connection, bytes) -> zombieShopClient.receive(connection, bytes))::register);
         System.getLogger("REAPXR").log(System.Logger.Level.WARNING,"REAPXR development bootstrap: gameplay disabled pending validated native wiring");
         new ReapxrDiagnosticHooks().register(NeoForge.EVENT_BUS);
     }

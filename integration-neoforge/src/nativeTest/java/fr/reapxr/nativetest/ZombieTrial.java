@@ -19,11 +19,13 @@ import fr.reapxr.games.neoforge.MinecraftInventoryGuard;
 import fr.reapxr.games.neoforge.MinecraftModSlotRegistry;
 import fr.reapxr.games.neoforge.MinecraftPlayerSnapshot;
 import fr.reapxr.games.neoforge.MinecraftSurvivalState;
+import fr.reapxr.games.neoforge.ReapxrMod;
 import fr.reapxr.games.neoforge.ReapxrRuntimeAssembly;
 import fr.reapxr.games.neoforge.TaCZNativeHooks;
 import fr.reapxr.games.neoforge.ZombieMinecraftCombat;
 import fr.reapxr.games.neoforge.ZombieMinecraftDamage;
 import fr.reapxr.games.neoforge.ZombieMinecraftLife;
+import fr.reapxr.games.neoforge.ZombieMinecraftShop;
 import fr.reapxr.games.neoforge.ZombieNativeAuthority;
 import fr.reapxr.games.neoforge.ZombieNativeFactory;
 import fr.reapxr.games.zombies.ZombieArenaPlan;
@@ -63,7 +65,9 @@ final class ZombieTrial {
     private static final ResourceKey<Level> DIMENSION = ResourceKey.create(Registries.DIMENSION,
             ResourceLocation.fromNamespaceAndPath("reapxr_native_tests", "zombie_trial"));
     private static final int FLOOR = 63;
+    private static final BlockPos COUNTER = new BlockPos(7, FLOOR + 1, 24);
     private ReapxrServerRuntime runtime;
+    private final ReapxrRuntimeAssembly assembly = new ReapxrRuntimeAssembly(server -> runtime, Clock.systemUTC().getZone());
     private ZombieNativeFactory factory;
     private MilitaryProfileStore store;
 
@@ -72,7 +76,8 @@ final class ZombieTrial {
         bus.addListener(EventPriority.HIGH, this::start);
         bus.addListener(this::discardPersistedEntities);
         bus.addListener(this::close);
-        new ReapxrRuntimeAssembly(server -> runtime, Clock.systemUTC().getZone()).register(bus);
+        assembly.register(bus);
+        ReapxrMod.bindZombieShopServer(assembly.zombieEndpoint());
     }
 
     private void start(ServerStartedEvent event) {
@@ -120,8 +125,9 @@ final class ZombieTrial {
         var damage = new ZombieMinecraftDamage(zombies, authority, life);
         var profiles = new ZombieProfileLifecycle(store, progress, new ZombieProgress(progress, root.resolve("records")));
         var bus = NeoForge.EVENT_BUS;
+        var shop = new ZombieMinecraftShop(level, COUNTER, Blocks.EMERALD_BLOCK);
         factory = new ZombieNativeFactory(level, plan, new ZombieRecovery(snapshots), slots, profiles, bus,
-                runtime.binding()::ready, ignored -> new ZombieDamageTests.NoInteractions(),
+                runtime.binding()::ready, id -> shop.bind(id, player -> factory.owns(player, id)),
                 new ZombieMinecraftCombat.Authority() {
                     public boolean fighter(ServerPlayer player, UUID session) { return factory.fighter(player, session); }
                     public void blast(ServerPlayer player, UUID session, Position position, float amount) {
@@ -133,6 +139,7 @@ final class ZombieTrial {
         MinecraftInventoryGuard.install(candidate -> candidate == server ? equipment : null);
         new ArenaProtectionHooks(candidate -> isolation, candidate -> equipment,
                 (player, stack) -> IGun.getIGunOrNull(stack) != null, candidate -> damage).register(bus);
+        shop.register(bus, assembly.zombieEndpoint());
         bus.register(new CuriosInventoryHooks());
         damage.register(bus);
         new TaCZNativeHooks(candidate -> null, candidate -> damage).register(bus);
@@ -155,6 +162,7 @@ final class ZombieTrial {
     private static ZombieArenaPlan prepareArena(ServerLevel level) {
         room(level, 0, 15);
         room(level, 19, 25);
+        level.setBlockAndUpdate(COUNTER, Blocks.EMERALD_BLOCK.defaultBlockState());
         var entries = List.of(at(4, 2), at(6, 2), at(8, 2), at(10, 2));
         var shop = List.of(at(4, 22), at(6, 22), at(8, 22), at(10, 22));
         var spawns = List.of(at(4, 11), at(8, 12), at(11, 11));

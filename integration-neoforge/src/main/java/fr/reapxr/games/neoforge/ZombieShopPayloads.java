@@ -12,6 +12,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.HandlerThread;
+import net.neoforged.neoforge.network.registration.NetworkRegistry;
 import java.io.IOException;
 import java.util.Objects;
 import java.util.Optional;
@@ -44,12 +45,13 @@ public final class ZombieShopPayloads {
     private static final System.Logger LOG=System.getLogger("REAPXR/Network");
     public ZombieShopPayloads(ServerEndpoint server,ClientEndpoint client){this.server=Objects.requireNonNull(server);this.client=Objects.requireNonNull(client);}
     public void register(RegisterPayloadHandlersEvent event){
-        var registrar=event.registrar("zombie-shop-1").executesOn(HandlerThread.NETWORK);
+        var registrar=event.registrar("zombie-shop-1").optional().executesOn(HandlerThread.NETWORK);
         registrar.playToServer(Request.TYPE,Request.CODEC,this::serverbound);
         registrar.playToClient(Response.TYPE,Response.CODEC,this::clientbound);
     }
     public static void open(ServerPlayer player,ZombieShopProtocol.Response view)throws IOException {
         if(view.status()!=ZombieShopProtocol.Status.OPEN||player.getServer()==null||player.getServer().getPlayerList().getPlayer(player.getUUID())!=player)return;
+        if(!NetworkRegistry.hasChannel(player.connection,Response.TYPE.id()))return;
         PacketDistributor.sendToPlayer(player,new Response(ZombieShopProtocol.encode(view)));
     }
     public static void request(ZombieShopProtocol.Request request)throws IOException {
