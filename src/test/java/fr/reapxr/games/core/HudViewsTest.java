@@ -12,6 +12,23 @@ public final class HudViewsTest {
     static void rejects(Class<? extends Throwable> type,Attempt a)throws Exception{checks++;try{a.run();}catch(Throwable e){if(type.isInstance(e))return;throw new AssertionError(e);}throw new AssertionError("No rejection");}
     static final LocalDate DATE=LocalDate.of(2026,11,26);
     static MilitaryCombatEvents.Fighter f(UUID id,boolean bot,int team){return new MilitaryCombatEvents.Fighter(id,bot,team,Set.of(KillstreakTracker.Bonus.RECON),false);}
+    static void scorePages(HudMatchViews.View v,UUID viewer){
+        var board=v.scoreboard();var expected=board.stream().map(HudMatchViews.ScoreRow::id).toList();
+        for(int capacity=1;capacity<=100;capacity++){
+            var first=HudMatchViews.scorePage(v,viewer,capacity,0);var seen=new HashSet<UUID>();
+            for(int i=0;i<first.pages();i++){
+                var page=HudMatchViews.scorePage(v,viewer,capacity,i);ok(page.index()==i&&page.pages()==first.pages());
+                ok(page.rows().size()+page.pinned().stream().count()<=capacity);
+                for(var row:page.rows()){ok(row.rank()>=1&&row.rank()<=board.size());ok(board.get(row.rank()-1).equals(row.score()));ok(seen.add(row.score().id()));}
+                if(page.pinned().isPresent()){var own=page.pinned().orElseThrow();ok(own.score().id().equals(viewer));ok(board.get(own.rank()-1).equals(own.score()));seen.add(viewer);}
+            }
+            ok(seen.equals(Set.copyOf(expected)));ok(HudMatchViews.scorePage(v,viewer,capacity,first.pages()).equals(first));
+            if(capacity>1&&board.size()>capacity&&expected.contains(viewer))ok(first.pinned().isPresent());else ok(first.pinned().isEmpty());
+        }
+    }
+    static HudMatchViews.View replaceBoard(HudMatchViews.View v,List<HudMatchViews.ScoreRow> board){
+        return new HudMatchViews.View(v.mode(),v.tick(),v.health(),v.maxHealth(),v.armor(),v.plates(),v.cash(),v.kills(),v.deaths(),v.blue(),v.red(),v.limit(),v.individual(),v.leaderKills(),v.remainingTicks(),v.respawnTicks(),v.alive(),v.teamsAlive(),v.objectives(),v.allies(),v.markers(),v.gas(),v.contract(),v.ammo(),v.available(),v.feed(),v.notices(),board);
+    }
     public static void main(String[] args)throws Exception{
         Path dir=Files.createTempDirectory("fo-hud-test");try{
             var h=new HudProfiles();var file=dir.resolve("hud.properties");var changed=new Placement(.99,.88,150,25,false);
@@ -45,6 +62,10 @@ public final class HudViewsTest {
                 UUID me=fighters.getFirst().id(),ally=fighters.get(1).id(),enemy=fighters.get(2).id();var br=new RoyaleMatch(2,fighters,pos,GasZone.standard(500,16,new Random(1)));br.start();var be=new MilitaryCombatEvents(store.allocateMatch(),UUID.randomUUID(),MilitaryChallenges.Mode.ROYALE,false,BotDifficulty.NORMAL,cat,svc,ef);
                 br.credit(me,4000);br.grantPlates(me,3);br.startContract(me,RoyaleEconomy.ContractType.values()[0],3,1000);var bv=HudMatchViews.royale(br,be,me,pos,null,List.of());ok(bv.mode()==Mode.BATTLE_ROYALE&&bv.armor()==100&&bv.plates()==3&&bv.cash()==4000);ok(bv.alive()==16&&bv.teamsAlive()==8&&bv.gas().isPresent()&&bv.contract().isPresent());ok(bv.markers().size()==2&&bv.markers().stream().noneMatch(t->t.id().equals(enemy)));ok(bv.allies().getFirst().id().equals(ally));ok(bv.available().isEmpty());ok(bv.scoreboard().size()==2&&bv.scoreboard().stream().noneMatch(r->r.id().equals(enemy)));
                 br.hit(enemy,ally,250);bv=HudMatchViews.royale(br,be,me,pos,null,List.of());ok(bv.allies().getFirst().downed()&&bv.markers().stream().anyMatch(t->t.id().equals(ally)&&t.downed()));
+                scorePages(bv,me);scorePages(bv,enemy); // an enemy cannot be added by pagination
+                var big=new ArrayList<HudMatchViews.ScoreRow>();for(int i=0;i<100;i++)big.add(new HudMatchViews.ScoreRow(i==99?a:new UUID(1,i),i!=99,i%2,100-i,i,0,true));
+                var bigView=replaceBoard(v,big);scorePages(bigView,a);scorePages(replaceBoard(v,List.of()),a);
+                rejects(IllegalArgumentException.class,()->HudMatchViews.scorePage(bigView,a,0,0));rejects(IllegalArgumentException.class,()->HudMatchViews.scorePage(bigView,a,101,0));rejects(IllegalArgumentException.class,()->HudMatchViews.scorePage(bigView,a,10,-1));
                 br.leave(me);rejects(IllegalArgumentException.class,()->HudMatchViews.royale(br,be,me,pos,null,List.of()));
             }
         }finally{try(var files=Files.walk(dir)){for(var p:files.sorted(Comparator.reverseOrder()).toList())Files.deleteIfExists(p);}}
