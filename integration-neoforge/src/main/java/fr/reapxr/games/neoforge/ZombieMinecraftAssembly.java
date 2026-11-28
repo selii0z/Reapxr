@@ -4,6 +4,7 @@ import fr.reapxr.games.core.ArenaDefinition;
 import fr.reapxr.games.zombies.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.neoforged.bus.api.IEventBus;
 import java.util.*;
 
 /** Composition root for one native arena, not a loader entrypoint. A server-owned factory supplies
@@ -12,7 +13,11 @@ import java.util.*;
  * must be installed before the caller may start this session or enable its combat port. */
 public final class ZombieMinecraftAssembly {
     private ZombieMinecraftAssembly(){}
-    public record Prepared(ZombieSession session,ZombieMinecraftSpawns spawns,ZombieMinecraftCombat combat,ZombieMinecraftHost host){}
+    public record Prepared(ZombieSession session,ZombieMinecraftSpawns spawns,ZombieMinecraftCombat combat,ZombieMinecraftHost host){
+        public ZombieMinecraftCombat.Events attachCombatEvents(IEventBus gameBus) {
+            return combat.attach(gameBus, session::mayTarget, session::death);
+        }
+    }
     public static Prepared prepare(UUID id,long sequence,UUID leader,List<UUID> members,int map,boolean personal,boolean eligible,long seed,
                                    ServerLevel level,ArenaDefinition.Bounds bounds,List<BlockPos> spawnPoints,
                                    ZombieRecovery recovery,MinecraftPlayerSnapshot snapshots,ZombieMinecraftHost.Arena arena,

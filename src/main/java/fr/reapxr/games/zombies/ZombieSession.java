@@ -92,6 +92,9 @@ public final class ZombieSession {
     public boolean mayZombieAttack(Identity id,UUID player,String dimension,ZombieCombat.Position playerPosition,ZombieCombat.Position zombiePosition){
         return fighter(player,dimension,playerPosition)&&ownsCombatZombie(id,zombiePosition)&&combat.mayTarget(id,player);
     }
+    public boolean mayTarget(Identity id, UUID player) {
+        return active() && !stopRequested && combat.mayTarget(id, player);
+    }
     private boolean active(){return state==State.READY||state==State.RUNNING;}
     private void fail(Exception ex){failure=ex.getClass().getSimpleName()+": "+Objects.toString(ex.getMessage(),"");}
     /** A partial admission is rolled back; no profile rewards from an admission failure. */

@@ -56,7 +56,7 @@ Après le premier build, le test natif s’exécute depuis `integration-neoforge
 Les scénarios natifs couvrent trois parcours avec TaCZ chargé.
 
 - Capture et restauration de l’inventaire vanilla, avec refus d’un curseur occupé et d’une sauvegarde mal formée.
-- Arène Zombies provisoire. Réservation des chunks, entrée avec le kit TaCZ, traversée de la boutique, refus des destinations immergées, première vague avec des entités Minecraft et des décès transmis au contrôleur par le test. Le scénario vérifie le score, la suppression des zombies de la session, la restauration des objets et la libération des chunks.
+- Arène Zombies provisoire. Réservation des chunks, entrée avec le kit TaCZ, traversée de la boutique, refus des destinations immergées, première vague terminée avec de vrais dégâts Minecraft. Le scénario vérifie le score des décès NeoForge, le refus des décès annulés ou répétés, la suppression des récompenses vanilla, la restauration des objets et la libération des chunks.
 - Préparation du kit Battle Royale et validation de sa réserve de munitions avec l’API TaCZ.
 
-Les scénarios construisent leurs propres ports de test. Le bootstrap de diagnostic laisse les parties désactivées. Les fournisseurs Curios et le raccordement des événements de combat au serveur restent à valider.
+Les scénarios construisent leurs propres ports de test. Le bootstrap de diagnostic laisse les parties désactivées. Le raccordement au serveur de jeu et les protections Curios restent à valider. Le scénario de vague utilise des dégâts Minecraft directs. Les tirs TaCZ en partie et la gestion des dégâts subis par les joueurs restent à tester.

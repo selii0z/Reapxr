@@ -13,9 +13,11 @@ import fr.reapxr.games.neoforge.TaCZKitFactory;
 import fr.reapxr.games.neoforge.ZombieArenaInfrastructure;
 import fr.reapxr.games.neoforge.ZombieChunkTickets;
 import fr.reapxr.games.neoforge.ZombieMinecraftArena;
+import fr.reapxr.games.neoforge.ZombieMinecraftCombat;
 import fr.reapxr.games.neoforge.ZombieMinecraftPlayerPort;
 import fr.reapxr.games.neoforge.ZombieMinecraftSpawns;
 import fr.reapxr.games.zombies.ZombieArenaPlan;
+import fr.reapxr.games.zombies.ZombieCombat;
 import fr.reapxr.games.zombies.ZombieRun;
 import fr.reapxr.games.zombies.ZombieSpawnBridge;
 import fr.reapxr.games.zombies.ZombieSpawnBridge.Identity;
@@ -29,11 +31,19 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -111,27 +121,60 @@ public final class ZombieArenaTests {
 
         level.setBlockAndUpdate(wet, Blocks.WATER.defaultBlockState());
         test.assertTrue(run.begin(), "First wave did not start");
+        var nativeCombat = new ZombieMinecraftCombat(level, session, spawns, new ZombieMinecraftCombat.Authority() {
+            public boolean fighter(ServerPlayer candidate, UUID arenaId) {
+                return arena.owns(candidate, arenaId) && arena.arrived(candidate, false);
+            }
+            public void blast(ServerPlayer candidate, UUID arenaId,
+                              ZombieCombat.Position origin, float damage) {
+                test.fail("First wave unexpectedly detonated a zombie");
+            }
+        });
+        var combat = new ZombieCombat(run, bridge, fieldBounds, nativeCombat);
         var spawned = new ArrayList<Identity>();
-        int population = run.view(player.getUUID()).remaining();
-        for (int i = 0; i < population; i++) {
-            test.assertTrue(bridge.step(), "Zombie did not spawn");
-            var mobs = level.getEntitiesOfClass(Zombie.class, new AABB(dry));
-            test.assertTrue(mobs.size() == 1, "Expected one living arena zombie at the dry spawn");
-            var entity = mobs.getFirst();
-            var zombie = bridge.identity(entity.getUUID()).orElseThrow();
-            spawned.add(zombie);
-            var foreign = new Identity(UUID.randomUUID(), world, zombie.entity(), zombie.token());
-            test.assertTrue(!spawns.remove(foreign) && !bridge.death(foreign, player.getUUID()),
-                    "Foreign session removed or scored the zombie");
-            // Simulate the validated native death callback; the bridge removes the owned entity.
-            test.assertTrue(bridge.death(zombie, player.getUUID()), "Arena death was refused");
-            test.assertTrue(!bridge.death(zombie, player.getUUID()), "Arena death was counted twice");
+        var probe = new CombatProbe(spawns);
+        NeoForge.EVENT_BUS.register(probe);
+        try (var events = nativeCombat.attach(NeoForge.EVENT_BUS, combat::mayTarget, combat::death)) {
+            nativeCombat.enable();
+            int population = run.view(player.getUUID()).remaining();
+            for (int i = 0; i < population; i++) {
+                test.assertTrue(bridge.step(), "Zombie did not spawn");
+                var mobs = level.getEntitiesOfClass(Zombie.class, new AABB(dry));
+                test.assertTrue(mobs.size() == 1, "Expected one living arena zombie at the dry spawn");
+                var entity = mobs.getFirst();
+                var zombie = bridge.identity(entity.getUUID()).orElseThrow();
+                spawned.add(zombie);
+                var foreign = new Identity(UUID.randomUUID(), world, zombie.entity(), zombie.token());
+                test.assertTrue(!spawns.remove(foreign) && !combat.death(foreign, player.getUUID(), null),
+                        "Foreign session removed or scored the zombie");
+                var strike = player.damageSources().playerAttack(player);
+                if (i == 0) {
+                    probe.cancelNextDeath = true;
+                    entity.die(strike);
+                    test.assertTrue(!probe.cancelNextDeath && entity.isAlive()
+                            && run.view(player.getUUID()).remaining() == population,
+                            "Canceled death advanced the wave");
+                }
+                test.assertTrue(entity.hurt(strike, 1000f) && entity.isDeadOrDying(), "Zombie survived the strike");
+                // NeoForge may see another death callback before the native corpse is cleared.
+                entity.die(strike);
+                test.assertTrue(run.view(player.getUUID()).remaining() == population - i - 1
+                        || run.view(player.getUUID()).phase() == ZombieRun.Phase.BREAK,
+                        "Native damage failed to score exactly once");
+            }
+            var view = run.view(player.getUUID());
+            test.assertTrue(view.completed() == 1 && view.phase() == ZombieRun.Phase.BREAK
+                    && view.points() == 100L * population, "First wave did not settle correctly");
+            test.assertTrue(probe.dropAttempts == population, "Vanilla drop event was not exercised");
+            var rewardArea = new AABB(dry).inflate(2);
+            test.assertTrue(level.getEntitiesOfClass(ItemEntity.class, rewardArea).isEmpty()
+                    && level.getEntitiesOfClass(ExperienceOrb.class, rewardArea).isEmpty(),
+                    "Arena zombies emitted vanilla rewards");
+            arena.clear(session);
+        } finally {
+            NeoForge.EVENT_BUS.unregister(probe);
         }
-        var view = run.view(player.getUUID());
-        test.assertTrue(view.completed() == 1 && view.phase() == ZombieRun.Phase.BREAK
-                && view.points() == 100L * population, "First wave did not settle correctly");
 
-        arena.clear(session);
         arena.cleanup(player.getUUID(), session);
         snapshotter.restoreAndVerify(player, snapshot);
         arena.release(session);
@@ -157,6 +200,33 @@ public final class ZombieArenaTests {
         }
         test.assertTrue(capacity > 0 && reserve == capacity * 2, "Wrong Battle Royale starter reserve");
         test.succeed();
+    }
+
+    public static final class CombatProbe {
+        private final ZombieMinecraftSpawns spawns;
+        private int dropAttempts;
+        private boolean cancelNextDeath;
+
+        CombatProbe(ZombieMinecraftSpawns spawns) {
+            this.spawns = spawns;
+        }
+
+        @SubscribeEvent(priority = EventPriority.HIGH)
+        public void onDeath(LivingDeathEvent event) {
+            if (cancelNextDeath && spawns.identify(event.getEntity()).isPresent()) {
+                cancelNextDeath = false;
+                event.setCanceled(true);
+            }
+        }
+
+        @SubscribeEvent(priority = EventPriority.HIGH)
+        public void onDrops(LivingDropsEvent event) {
+            var zombie = event.getEntity();
+            if (spawns.identify(zombie).isEmpty()) return;
+            dropAttempts++;
+            event.getDrops().add(new ItemEntity(zombie.level(), zombie.getX(), zombie.getY(),
+                    zombie.getZ(), new ItemStack(Items.GOLD_INGOT)));
+        }
     }
 
     private static Block block(BlockPos pos) {
