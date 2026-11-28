@@ -5,13 +5,21 @@ import java.util.*;
 /** Server-thread-only standalone wave state. Native adapter must validate presence and entity ownership. */
 public final class ZombieRun {
     public enum Phase { READY, FIGHT, BREAK, FINISHED }
+    public enum Life { ACTIVE, DOWNED, ELIMINATED }
+    public enum FatalResult { DENIED, SECOND_CHANCE, DOWNED, ELIMINATED }
+    public static final int BLEEDOUT_TICKS=600;
+    /** Native port validates actual session, range, and completed interaction; no re-entry. */
+    public interface LifePort {
+        boolean revive(UUID helper, UUID target);
+        boolean move(UUID player, boolean toShop);
+    }
     public record Spawn(long token, int wave, int index, ZombieRules.Variant variant, double healthMultiplier) {}
     public record Result(UUID player, int board, int waves, int kills, long ticks, int xp) {}
     public record View(int wave, int completed, int remaining, int active, long points, Phase phase, long breakTicks) {}
     private static final class Player {
         boolean present = true, alive = true, shop;
-        int waves, kills; long ticks, points;
-        boolean eligible() { return present && alive; }
+        int waves, kills; long ticks, points, downUntil;
+        boolean eligible() { return present && alive && downUntil==0; }
     }
     private final Map<UUID,Player> players = new LinkedHashMap<>();
     private final Map<UUID,Spawn> active = new HashMap<>();
@@ -35,7 +43,48 @@ public final class ZombieRun {
     }
     public boolean eliminate(UUID id) {
         Player p=players.get(id); if(p==null||!p.alive||phase!=Phase.FIGHT)return false;
-        p.alive=false; commerce.playerEliminated(id); if(players.values().stream().noneMatch(q->q.alive))finish(); return true;
+        p.alive=false; p.downUntil=0; commerce.playerEliminated(id); if(players.values().stream().noneMatch(q->q.alive))finish(); return true;
+    }
+    public Life life(UUID id) {
+        Player p=Objects.requireNonNull(players.get(id),"unknown player");
+        return !p.alive?Life.ELIMINATED:p.downUntil!=0?Life.DOWNED:Life.ACTIVE;
+    }
+    public long bleedoutRemaining(UUID id) {
+        return Math.max(0,Objects.requireNonNull(players.get(id)).downUntil-clock);
+    }
+    /** Server invokes only for a verified fatal hit on a living player in the arena. */
+    public FatalResult fatalHit(UUID id) {
+        Player p=players.get(id);
+        if(phase!=Phase.FIGHT||p==null||!p.eligible()||p.shop)return FatalResult.DENIED;
+        if(commerce.consumeSecondChance(id))return FatalResult.SECOND_CHANCE;
+        if(players.entrySet().stream().anyMatch(e->!e.getKey().equals(id)&&e.getValue().eligible()&&!e.getValue().shop)) {
+            p.downUntil=clock+BLEEDOUT_TICKS; return FatalResult.DOWNED;
+        }
+        eliminateDuringLife(id); resolveWipe(); return FatalResult.ELIMINATED;
+    }
+    private void eliminateDuringLife(UUID id) {
+        Player p=players.get(id); p.alive=false;p.downUntil=0;commerce.playerEliminated(id);
+    }
+    private void resolveWipe() {
+        if(players.values().stream().noneMatch(p->p.alive&&p.downUntil==0)) {
+            for(var e:players.entrySet())if(e.getValue().alive)eliminateDuringLife(e.getKey());
+            finish();
+        }
+    }
+    public boolean revive(UUID helper,UUID target,LifePort port) {
+        if((phase!=Phase.FIGHT&&phase!=Phase.BREAK)||helper==null||helper.equals(target))return false;
+        Player h=players.get(helper),p=players.get(target);
+        if(h==null||p==null||!h.eligible()||h.shop||!p.present||!p.alive||p.shop||p.downUntil<=clock)return false;
+        if(!port.revive(helper,target))return false;
+        p.downUntil=0;return true;
+    }
+    /** Only the confirmed native move may change the logical shop flag. */
+    public boolean travel(UUID id,boolean toShop,LifePort port) {
+        Player p=players.get(id);
+        if((phase!=Phase.READY&&phase!=Phase.BREAK)||p==null||!p.eligible())return false;
+        if(p.shop==toShop)return true;
+        if(!port.move(id,toShop))return false;
+        p.shop=toShop;return true;
     }
     public boolean begin() {
         if((phase!=Phase.READY&&phase!=Phase.BREAK)||clock<readyAt||completed==Integer.MAX_VALUE||players.values().stream().noneMatch(p->p.eligible()&&!p.shop))return false;
@@ -47,6 +96,9 @@ public final class ZombieRun {
     public void tick() {
         if(phase==Phase.FINISHED)return;
         clock++; commerce.expire();
+        for(var e:players.entrySet())if(e.getValue().downUntil!=0&&e.getValue().downUntil<=clock)eliminateDuringLife(e.getKey());
+        if(phase==Phase.FIGHT||phase==Phase.BREAK)resolveWipe();
+        if(phase==Phase.FINISHED)return;
         if(phase==Phase.FIGHT||phase==Phase.BREAK)for(Player p:players.values())if(p.eligible()&&(phase==Phase.BREAK||!p.shop))p.ticks++;
     }
     public Optional<Spawn> requestSpawn() {
