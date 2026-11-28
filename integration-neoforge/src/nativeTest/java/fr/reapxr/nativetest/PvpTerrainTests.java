@@ -75,6 +75,7 @@ public final class PvpTerrainTests {
                     try{
                         rejects(()->MinecraftPvpTrialTerrain.destination(level,map,Map.of(id,p),id,probe),"Accepted obstructed spawn");
                     }finally{level.setBlockAndUpdate(pos,Blocks.AIR.defaultBlockState());}
+                    PvpFighterTests.exercise(level,manager,session,map,variant,human);
                     // Register a real native entity and verify that the workspace removes it
                     // before releasing the selected map and its chunk tickets.
                     probe.setPos(p.x()+.5,p.y(),p.z()+.5);probe.setNoAi(true);
