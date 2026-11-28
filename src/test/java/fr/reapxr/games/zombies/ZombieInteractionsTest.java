@@ -17,7 +17,59 @@ public final class ZombieInteractionsTest {
         public boolean give(UUID p,ZombieShopRules.Offer o,int units){if(full)return false;delivered+=units;return true;}
         public boolean pack(UUID p,float m){return true;} public boolean perk(UUID p,ZombieRules.Perk k){return true;}public boolean openZone(UUID p,ZombieShopRules.Zone z){return true;} public boolean power(UUID p,ZombieCommerce.Drop d){return true;}
     }
+    private static void specialMachines() {
+        var r = new ZombieRun(List.of(P), 0, false, 42);
+        var effects = new ZombieEffects(r, SESSION, WORLD);
+        var w = new Fake() {
+            @Override public boolean pack(UUID player, float multiplier) {
+                return effects.pack(SESSION, WORLD, player, "tacz:glock_17", true, multiplier);
+            }
+        };
+        var gate = new ZombieInteractions(SESSION, WORLD, r, w);
+        check(gate.use(P, MACHINE, 301) == UNAVAILABLE);
+        long serial = 1;
+        for (int wave = 1; wave <= 8; wave++) {
+            check(r.begin()); check(r.activateDouble(P));
+            while (r.fighting()) {
+                var spawn = r.requestSpawn().orElseThrow(); var mob = new UUID(7, serial++);
+                check(r.confirmSpawn(spawn, mob)); check(r.death(mob, spawn.token(), P));
+            }
+            for (int tick = 0; tick < 100; tick++) r.tick();
+        }
+        long balance = r.balance(P);
+        w.visible = false;
+        check(gate.use(P, MACHINE, 300) == DENIED); check(r.balance(P) == balance);
+        w.visible = true;
+        check(gate.use(P, MACHINE, 300) == OK); balance -= ZombieShopRules.BOX_PRICE;
+        check(gate.use(P, MACHINE, 300) == WAITING); check(r.balance(P) == balance);
+        for (int tick = 0; tick < ZombieShopRules.BOX_DELAY; tick++) r.tick();
+        var pending = r.commerce().mystery(P).orElseThrow();
+        w.full = true;
+        check(gate.use(P, MACHINE, 300) == FAILED); check(r.balance(P) == balance);
+        check(r.commerce().mystery(P).orElseThrow().equals(pending)); check(w.delivered == 0);
+        w.full = false;
+        check(gate.use(P, MACHINE, 300) == OK); check(r.balance(P) == balance);
+        check(r.commerce().mystery(P).isEmpty()); check(w.delivered == 1);
+        check(gate.use(P, MACHINE, 301) == OK); balance -= ZombieShopRules.PACK_PRICE;
+        check(gate.use(P, MACHINE, 301) == FAILED); check(r.balance(P) == balance);
+        for (var perk : ZombieRules.PERKS) {
+            check(gate.use(P, MACHINE, perk.id()) == OK); balance -= perk.price();
+            check(gate.use(P, MACHINE, perk.id()) == UNAVAILABLE); check(r.balance(P) == balance);
+        }
+        check(r.begin());
+        var spawn = r.requestSpawn().orElseThrow(); var mob = new UUID(7, serial);
+        check(r.confirmSpawn(spawn, mob));
+        check(effects.outgoing(SESSION, WORLD, P, mob, spawn.token(), "tacz:glock_17", 10).orElseThrow() == 15);
+        check(effects.perks(SESSION, WORLD, P).speedFactor() == 1.2);
+        check(effects.perks(SESSION, WORLD, P).reducibleDamageFactor() == .8);
+        check(effects.healing(SESSION, WORLD, P, 100, 10, 20) == 1);
+        check(r.fatalHit(P) == ZombieRun.FatalResult.SECOND_CHANCE);
+        gate.close(); r.finish(); effects.close();
+        check(gate.use(P, MACHINE, 300) == DENIED); check(r.commerce().perks(P).isEmpty());
+        check(effects.outgoing(SESSION, WORLD, P, mob, spawn.token(), "tacz:glock_17", 10).isEmpty());
+    }
     public static void main(String[] args){
+        specialMachines();
         var r=new ZombieRun(List.of(P),1,false,42);var w=new Fake();var gate=new ZombieInteractions(SESSION,WORLD,r,w);r.presence(P,true,true);
         check(gate.authorize(P,SHOP,0));check(gate.authorize(P,SHOP,100));check(!gate.authorize(P,SHOP,999));check(!gate.authorize(P,SHOP,-4294967196L));check(!gate.authorize(OTHER,SHOP,0));check(!gate.authorize(P,MACHINE,999));
         w.targetSession=OTHER;check(!gate.authorize(P,SHOP,0));w.targetSession=SESSION;w.targetWorld="other";check(!gate.authorize(P,SHOP,0));w.targetWorld=WORLD;
