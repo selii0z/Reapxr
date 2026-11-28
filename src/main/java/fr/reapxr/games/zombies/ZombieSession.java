@@ -33,7 +33,10 @@ public final class ZombieSession {
     private final UUID session,leader;
     private final String world;
     private final Bounds bounds;
-    private final long sequence;
+    @FunctionalInterface
+    public interface Sequence { long allocate() throws IOException; }
+    private final Sequence sequenceSource;
+    private long sequence;
     private final int board;
     private final List<UUID> members;
     private final Host host;
@@ -54,10 +57,23 @@ public final class ZombieSession {
     public ZombieSession(UUID session,long sequence,UUID leader,Collection<UUID> members,int map,boolean personal,long seed,
                          String world,Bounds bounds,ZombieRecovery recovery,Host host,ZombieSpawnBridge.Port spawnPort,
                          ZombieCombat.Port combatPort,ZombieInteractions.World interactionPort){
+        this(session, fixedSequence(sequence), leader, members, map, personal, seed, world, bounds,
+                recovery, host, spawnPort, combatPort, interactionPort);
+    }
+
+    private static Sequence fixedSequence(long sequence) {
+        if (sequence <= 0) throw new IllegalArgumentException("session");
+        return () -> sequence;
+    }
+
+    public ZombieSession(UUID session, Sequence sequence, UUID leader, Collection<UUID> members,
+                         int map, boolean personal, long seed, String world, Bounds bounds,
+                         ZombieRecovery recovery, Host host, ZombieSpawnBridge.Port spawnPort,
+                         ZombieCombat.Port combatPort, ZombieInteractions.World interactionPort) {
         this.session=Objects.requireNonNull(session);this.leader=Objects.requireNonNull(leader);
-        this.members=List.copyOf(members);if(sequence<=0||!this.members.contains(leader))throw new IllegalArgumentException("session");
+        this.members=List.copyOf(members);if(!this.members.contains(leader))throw new IllegalArgumentException("session");
         this.world=Objects.requireNonNull(world);this.bounds=Objects.requireNonNull(bounds);
-        this.sequence=sequence;this.host=Objects.requireNonNull(host);this.recovery=Objects.requireNonNull(recovery);
+        this.sequenceSource=Objects.requireNonNull(sequence);this.host=Objects.requireNonNull(host);this.recovery=Objects.requireNonNull(recovery);
         run=new ZombieRun(this.members,map,personal,seed);board=ZombieResultRules.board(map,personal,this.members.size()>1);
         spawns=new ZombieSpawnBridge(run,session,world,spawnPort);combat=new ZombieCombat(run,spawns,bounds,combatPort);
         effects=new ZombieEffects(run,session,world);powers=new ZombiePowerEffects(run,session,world);
@@ -103,6 +119,8 @@ public final class ZombieSession {
         if(state!=State.NEW||busy)return false;busy=true;
         try{
             if(!host.reserve(session,members)){state=State.CLOSED;return false;}reserved=true;
+            sequence = sequenceSource.allocate();
+            if (sequence <= 0) throw new IOException("Invalid Zombies match sequence");
             for(UUID p:members)if(recovery.pending(p))throw new IOException("Unrestored survival snapshot: "+p);
             for(UUID p:members){saved.add(p);recovery.beforeEntry(p,session,host);}
             for(UUID p:members){attempted.add(p);host.enter(p,session,sequence,board,today);if(host.presence(p)!=Presence.ARENA)throw new IOException("Entry not confirmed");}

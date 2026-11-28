@@ -59,7 +59,7 @@ public final class MilitaryGamesHomeScreen extends Screen {
             button.active = serverMenus || tab == ReapxrHomeLayout.Tab.MULTI || tab == ReapxrHomeLayout.Tab.SETTINGS;
         }
         for(var mode:MilitaryGamesHome.Mode.values())addRenderableWidget(new CardButton(layout.cards().get(mode.ordinal()),mode));
-        var r=layout.launch();var launch=addRenderableWidget(new LaunchButton(r));launch.active=serverMenus && (selected!=MilitaryGamesHome.Mode.ZOMBIES||zombies!=null);
+        var r=layout.launch();var launch=addRenderableWidget(new LaunchButton(r));launch.active=selected==MilitaryGamesHome.Mode.ZOMBIES ? zombies!=null : serverMenus;
         var f=layout.frame();addRenderableWidget(MilitaryTheme.button("X",f.x()+f.width()-24,f.y()+5,18,18,this::onClose));
     }
     private void openTab(ReapxrHomeLayout.Tab tab){
@@ -105,7 +105,7 @@ public final class MilitaryGamesHomeScreen extends Screen {
         modeArt(g,selected,a.x()+5,a.y()+18,a.width()-10,imageH);
         int ay=a.y()+21+imageH;center(g,a,selected.label(),ay,TEXT);
         if(ay+14<layout.launch().y())center(g,a,selected.description(),ay+14,MUTED);
-        if(ay+29<layout.launch().y())center(g,a,!endpoint.hasServerMenus()?"Parties désactivées":selected.legacy()&&zombies==null?"Zombies indisponible":"Configuration dans le salon",ay+29,GOLD);
+        if(ay+29<layout.launch().y())center(g,a,(selected.legacy()?zombies!=null:endpoint.hasServerMenus())?"Configuration dans le salon":"Parties désactivées",ay+29,GOLD);
         if(!status.isEmpty()&&layout.launch().y()-11>ay+30)center(g,a,status,layout.launch().y()-11,MUTED);
         super.render(g,mx,my,delta);
     }

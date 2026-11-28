@@ -1,6 +1,7 @@
 package fr.reapxr.games.neoforge.client;
 
 import fr.reapxr.games.neoforge.ReapxrMod;
+import fr.reapxr.games.zombies.ZombieHudCache;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.commands.Commands;
@@ -18,10 +19,16 @@ public final class ReapxrClient {
     public ReapxrClient(ModContainer mod) {
         mod.registerExtensionPoint(IConfigScreenFactory.class, (container, parent) -> home(parent));
         NeoForge.EVENT_BUS.addListener(this::commands);
+        var cache = new ZombieHudCache();
+        ReapxrMod.bindZombieHud(new ZombieHudEndpoint(cache));
+        new ZombieHudRenderer(cache, endpoint::hudProfiles).register(NeoForge.EVENT_BUS);
     }
 
     private Screen home(Screen parent) {
-        return new MilitaryGamesHomeScreen(parent, endpoint, false);
+        var connection = Minecraft.getInstance().getConnection();
+        var command = connection == null ? null : connection.getCommands().getRoot().getChild("reapxr_zombies");
+        boolean zombies = command != null && command.getChild("start") != null && command.getChild("wave") != null;
+        return new MilitaryGamesHomeScreen(parent, endpoint, zombies);
     }
 
     private void commands(RegisterClientCommandsEvent event) {

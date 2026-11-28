@@ -28,9 +28,10 @@ public final class ZombieHudPayloads {
     private final ClientEndpoint client;
     private final NetworkAdmission admission=new NetworkAdmission(32,32);
     public ZombieHudPayloads(ClientEndpoint client){this.client=Objects.requireNonNull(client);}
-    public void register(RegisterPayloadHandlersEvent e){e.registrar("zombie-hud-1").executesOn(HandlerThread.NETWORK).playToClient(Snapshot.TYPE,Snapshot.CODEC,this::receive);}
+    public void register(RegisterPayloadHandlersEvent e){e.registrar("zombie-hud-1").optional().executesOn(HandlerThread.NETWORK).playToClient(Snapshot.TYPE,Snapshot.CODEC,this::receive);}
     public static void send(ServerPlayer player,ZombieHudWire.Packet packet)throws IOException{
         if(!player.getUUID().equals(packet.viewer())||player.getServer()==null||player.getServer().getPlayerList().getPlayer(player.getUUID())!=player)return;
+        if (!net.neoforged.neoforge.network.registration.NetworkRegistry.hasChannel(player.connection, Snapshot.TYPE.id())) return;
         PacketDistributor.sendToPlayer(player,new Snapshot(ZombieHudWire.encode(packet)));
     }
     private void receive(Snapshot message,IPayloadContext context){

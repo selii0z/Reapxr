@@ -8,25 +8,27 @@ import com.tacz.guns.entity.EntityKineticBullet;
 import fr.reapxr.games.core.ArenaDefinition.Block;
 import fr.reapxr.games.core.ArenaDefinition.Bounds;
 import fr.reapxr.games.core.SurvivalSnapshotStore;
+import fr.reapxr.games.core.ArmoryCatalog;
+import fr.reapxr.games.core.MilitaryProfileStore;
+import fr.reapxr.games.core.MilitaryProgressService;
+import fr.reapxr.games.core.PartyRegistry;
+import fr.reapxr.games.core.WeaponProgress;
 import fr.reapxr.games.neoforge.CuriosInventoryHooks;
 import fr.reapxr.games.neoforge.MinecraftModSlotRegistry;
-import fr.reapxr.games.neoforge.MinecraftPlayerSnapshot;
-import fr.reapxr.games.neoforge.MinecraftSurvivalState;
 import fr.reapxr.games.neoforge.TaCZNativeHooks;
-import fr.reapxr.games.neoforge.ZombieArenaInfrastructure;
-import fr.reapxr.games.neoforge.ZombieChunkTickets;
-import fr.reapxr.games.neoforge.ZombieMinecraftArena;
 import fr.reapxr.games.neoforge.ZombieMinecraftCombat;
 import fr.reapxr.games.neoforge.ZombieMinecraftDamage;
 import fr.reapxr.games.neoforge.ZombieMinecraftLife;
-import fr.reapxr.games.neoforge.ZombieMinecraftSpawns;
 import fr.reapxr.games.neoforge.ZombieNativeAuthority;
+import fr.reapxr.games.neoforge.ZombieNativeFactory;
+import fr.reapxr.games.neoforge.ZombieRuntimeHooks;
 import fr.reapxr.games.zombies.ZombieArenaPlan;
 import fr.reapxr.games.zombies.ZombieCombat.Position;
 import fr.reapxr.games.zombies.ZombieCommerce;
-import fr.reapxr.games.zombies.ZombieHud;
 import fr.reapxr.games.zombies.ZombieInteractions;
 import fr.reapxr.games.zombies.ZombieRecovery;
+import fr.reapxr.games.zombies.ZombieProfileLifecycle;
+import fr.reapxr.games.zombies.ZombieProgress;
 import fr.reapxr.games.zombies.ZombieRules;
 import fr.reapxr.games.zombies.ZombieRun;
 import fr.reapxr.games.zombies.ZombieServerRuntime;
@@ -35,6 +37,7 @@ import fr.reapxr.games.zombies.ZombieShopRules;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +45,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.concurrent.atomic.AtomicReference;
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.nbt.ListTag;
@@ -107,48 +114,55 @@ public final class ZombieDamageTests {
         var world = level.dimension().location().toString();
         var players = Map.of(victim.getUUID(), victim, teammate.getUUID(), teammate);
         var slots = MinecraftModSlotRegistry.forInstalledMods(Set.of(), Map.of());
-        var snapshots = new MinecraftPlayerSnapshot(new MinecraftSurvivalState(slots));
-        var recovery = new ZombieRecovery(new SurvivalSnapshotStore(server.getWorldPath(LevelResource.ROOT)
-                .resolve("reapxr-native-tests").resolve(victim.getUUID().toString())));
-        var reservation = new Reservation();
-        var tickets = new ZombieChunkTickets(level);
-        class Factory implements ZombieServerRuntime.Factory {
-            private ZombieMinecraftArena arena;
-            private ZombieMinecraftSpawns spawns;
-            private ZombieMinecraftCombat combat;
-            private ZombieMinecraftLife life;
-
-            public boolean ready(List<UUID> roster, int map) { return true; }
-
-            public ZombieSession create(UUID id, UUID leader, List<UUID> roster, int map) {
-                arena = new ZombieMinecraftArena(level, id, plan, new ZombieArenaInfrastructure(tickets, slots, session -> {}));
-                spawns = new ZombieMinecraftSpawns(level, id, field, List.of(enemySpawn));
-                combat = new ZombieMinecraftCombat(level, id, spawns, new ZombieMinecraftCombat.Authority() {
-                    public boolean fighter(ServerPlayer player, UUID session) {
-                        return arena.owns(player, session) && arena.arrived(player, false);
-                    }
-
-                    public void blast(ServerPlayer player, UUID session, Position position, float damage) {
-                        test.fail("Unexpected explosive zombie");
-                    }
-                });
-                return new ZombieSession(id, 1, leader, roster, map, false, 0, world, field,
-                        recovery, new Host(arena, players, snapshots, life), spawns, combat, new NoInteractions());
-            }
+        var root = server.getWorldPath(LevelResource.ROOT).resolve("reapxr-native-tests")
+                .resolve(victim.getUUID().toString());
+        try (var store = new MilitaryProfileStore(root.resolve("profiles"))) {
+            runArena(test, victim, teammate, enemySpawn, plan, world, players, slots, store, root);
         }
-        var factory = new Factory();
-        var runtime = new ZombieServerRuntime(factory, reservation);
+    }
+
+    private static void runArena(GameTestHelper test, ServerPlayer victim, ServerPlayer teammate,
+                                 BlockPos enemySpawn, ZombieArenaPlan plan, String world,
+                                 Map<UUID, ServerPlayer> players, MinecraftModSlotRegistry slots,
+                                 MilitaryProfileStore store, java.nio.file.Path root) throws IOException {
+        var level = test.getLevel();
+        var server = level.getServer();
+        var recovery = new ZombieRecovery(new SurvivalSnapshotStore(root.resolve("pending")));
+        var reservation = new Reservation();
+        var nativeFactory = new AtomicReference<ZombieNativeFactory>();
+        var runtime = new ZombieServerRuntime(new ZombieServerRuntime.Factory() {
+            public boolean ready(List<UUID> members, int map) { return nativeFactory.get().ready(members, map); }
+            public ZombieSession create(UUID id, UUID leader, List<UUID> members, int map) {
+                return nativeFactory.get().create(id, leader, members, map);
+            }
+        }, reservation);
         var authority = new ZombieNativeAuthority(server, runtime,
                 (session, player, dimension) -> session.equals(reservation.owner)
                         && world.equals(dimension) && players.containsKey(player),
-                entity -> factory.spawns == null ? Optional.empty() : factory.spawns.identify(entity));
+                entity -> nativeFactory.get().identify(entity));
         var life = new ZombieMinecraftLife(server, runtime, new ZombieMinecraftLife.Authority() {
-            public boolean owns(ServerPlayer player, UUID session) { return factory.arena.owns(player, session); }
+            public boolean owns(ServerPlayer player, UUID session) { return nativeFactory.get().owns(player, session); }
             public void suspendCombat(ServerPlayer player) {}
         });
-        factory.life = life;
         var damage = new ZombieMinecraftDamage(runtime, authority, life);
         var bus = NeoForge.EVENT_BUS;
+        var progress = new MilitaryProgressService(store, ArmoryCatalog.base(), rank -> 100, WeaponProgress::proposedCurve);
+        var profiles = new ZombieProfileLifecycle(store, progress, new ZombieProgress(progress, root.resolve("records")));
+        nativeFactory.set(new ZombieNativeFactory(level, plan, recovery, slots, profiles, bus, () -> true,
+                ignored -> new NoInteractions(), new ZombieMinecraftCombat.Authority() {
+                    public boolean fighter(ServerPlayer player, UUID session) {
+                        return nativeFactory.get().fighter(player, session);
+                    }
+                    public void blast(ServerPlayer player, UUID session, Position position, float amount) {
+                        damage.blast(player, position);
+                    }
+                }, life));
+        var parties = new PartyRegistry();
+        var party = parties.create(victim.getUUID());
+        parties.invite(victim.getUUID(), teammate.getUUID(), 1, 100);
+        parties.accept(teammate.getUUID(), party.id(), 2, 4);
+        var commands = new CommandDispatcher<CommandSourceStack>();
+        new ZombieRuntimeHooks(ignored -> runtime, ignored -> parties, ZoneOffset.UTC).registerCommands(commands);
         Consumer<LivingIncomingDamageEvent> guard = damage::guardIncoming;
         bus.addListener(guard);
         damage.register(bus);
@@ -182,63 +196,61 @@ public final class ZombieDamageTests {
         try {
             test.assertTrue(curios.getStacks().isItemValid(1, equipment), "Curios fixture tag was not loaded");
             runtime.enable();
-            test.assertTrue(runtime.start(lead, List.of(lead, teammate.getUUID()), 0, now, date)
-                    == ZombieServerRuntime.Start.STARTED, "Could not start arena session");
+            test.assertTrue(command(commands, victim, "start 1") == 0 && reservation.owner == null,
+                    "Unconfigured map acquired a reservation");
+            test.assertTrue(command(commands, victim, "start 0") == 1, "Could not start arena session");
             test.assertTrue(curios.getStacks().getStackInSlot(0).isEmpty()
                     && curios.getCosmeticStacks().getStackInSlot(1).isEmpty(),
                     "Survival Curios were not isolated on arena entry");
             test.assertTrue(!curios.getStacks().isItemValid(1, equipment), "Arena accepted normal Curios equip");
             var session = runtime.session(lead).orElseThrow();
-            try (var events = factory.combat.attach(bus, session::mayTarget, session::death)) {
-                factory.combat.enable();
-                test.assertTrue(runtime.wave(lead), "Could not start first wave");
-                runtime.tick(now, date);
-                var mob = zombieAt(level, enemySpawn);
-                checkGunfire(test, level, session, world, victim, mob);
-                runtime.tick(now, date);
-                mob = zombieAt(level, enemySpawn);
-                var outsider = EntityType.ZOMBIE.create(level);
-                test.assertTrue(outsider != null, "Could not create an unrelated zombie");
-                outsider.moveTo(enemySpawn.getX() + .5, enemySpawn.getY(), enemySpawn.getZ() + .5, 0, 0);
-                victim.setHealth(3);
-                test.assertTrue(!victim.hurt(victim.damageSources().mobAttack(outsider), 10)
-                        && victim.getHealth() == 3 && victim.invulnerableTime == 0,
-                        "Unregistered zombie reached native damage processing");
-                victim.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 200));
-                victim.setAbsorptionAmount(4);
-                var strike = victim.damageSources().mobAttack(mob);
-                test.assertTrue(victim.hurt(strike, 5) && victim.getHealth() == 2
-                        && victim.getAbsorptionAmount() == 0
-                        && session.life(lead).orElseThrow() == ZombieRun.Life.ACTIVE,
-                        "Native absorption was not applied exactly once");
-                victim.invulnerableTime = 0;
-                victim.hurt(strike, 10);
-                test.assertTrue(victim.isAlive() && victim.getHealth() == 1
-                        && victim.getForcedPose() == Pose.SWIMMING
-                        && session.life(lead).orElseThrow() == ZombieRun.Life.DOWNED,
-                        "Lethal hit did not project a downed player");
-                test.assertTrue(!victim.hurt(strike, 10) && victim.getHealth() == 1,
-                        "Downed player received another hit");
+            test.assertTrue(command(commands, victim, "wave") == 1, "Could not start first wave");
+            runtime.tick(now, date);
+            var mob = zombieAt(level, enemySpawn);
+            checkGunfire(test, level, session, world, victim, mob);
+            runtime.tick(now, date);
+            mob = zombieAt(level, enemySpawn);
+            var outsider = EntityType.ZOMBIE.create(level);
+            test.assertTrue(outsider != null, "Could not create an unrelated zombie");
+            outsider.moveTo(enemySpawn.getX() + .5, enemySpawn.getY(), enemySpawn.getZ() + .5, 0, 0);
+            victim.setHealth(3);
+            test.assertTrue(!victim.hurt(victim.damageSources().mobAttack(outsider), 10)
+                    && victim.getHealth() == 3 && victim.invulnerableTime == 0,
+                    "Unregistered zombie reached native damage processing");
+            victim.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 200));
+            victim.setAbsorptionAmount(4);
+            var strike = victim.damageSources().mobAttack(mob);
+            test.assertTrue(victim.hurt(strike, 5) && victim.getHealth() == 2
+                    && victim.getAbsorptionAmount() == 0
+                    && session.life(lead).orElseThrow() == ZombieRun.Life.ACTIVE,
+                    "Native absorption was not applied exactly once");
+            victim.invulnerableTime = 0;
+            victim.hurt(strike, 10);
+            test.assertTrue(victim.isAlive() && victim.getHealth() == 1
+                    && victim.getForcedPose() == Pose.SWIMMING
+                    && session.life(lead).orElseThrow() == ZombieRun.Life.DOWNED,
+                    "Lethal hit did not project a downed player");
+            test.assertTrue(!victim.hurt(strike, 10) && victim.getHealth() == 1,
+                    "Downed player received another hit");
 
-                test.assertTrue(damage.revive(teammate, victim) && victim.getForcedPose() == null
-                        && victim.getHealth() == victim.getMaxHealth() / 2
-                        && session.life(lead).orElseThrow() == ZombieRun.Life.ACTIVE,
-                        "Teammate could not revive the downed player");
-                victim.invulnerableTime = 0;
-                victim.hurt(strike, 100);
-                teammate.hurt(strike, 100);
-                test.assertTrue(teammate.isAlive() && teammate.isSpectator()
-                        && session.life(teammate.getUUID()).orElseThrow() == ZombieRun.Life.ELIMINATED,
-                        "Last fighter died in vanilla instead of entering spectator mode");
+            test.assertTrue(damage.revive(teammate, victim) && victim.getForcedPose() == null
+                    && victim.getHealth() == victim.getMaxHealth() / 2
+                    && session.life(lead).orElseThrow() == ZombieRun.Life.ACTIVE,
+                    "Teammate could not revive the downed player");
+            victim.invulnerableTime = 0;
+            victim.hurt(strike, 100);
+            teammate.hurt(strike, 100);
+            test.assertTrue(teammate.isAlive() && teammate.isSpectator()
+                    && session.life(teammate.getUUID()).orElseThrow() == ZombieRun.Life.ELIMINATED,
+                    "Last fighter died in vanilla instead of entering spectator mode");
 
-                // Verify that arena items and changed render preferences cannot leak into survival.
-                curios.getStacks().setStackInSlot(1, new ItemStack(Items.IRON_INGOT));
-                curios.getRenders().set(0, true);
-                test.assertTrue(curios.getStacks().extractItem(1, 1, false).isEmpty(),
-                        "Arena accepted normal Curios unequip");
-                test.assertTrue(runtime.abortAll(now, date), "Arena recovery failed: " + session.failure());
-            }
-            test.assertTrue(!tickets.blocked() && reservation.owner == null
+            // Verify that arena items and changed render preferences cannot leak into survival.
+            curios.getStacks().setStackInSlot(1, new ItemStack(Items.IRON_INGOT));
+            curios.getRenders().set(0, true);
+            test.assertTrue(curios.getStacks().extractItem(1, 1, false).isEmpty(),
+                    "Arena accepted normal Curios unequip");
+            test.assertTrue(command(commands, victim, "leave") == 1, "Arena recovery failed: " + session.failure());
+            test.assertTrue(reservation.owner == null && nativeFactory.get().ready(List.of(lead), 0)
                     && victim.getInventory().getItem(7).is(Items.EMERALD)
                     && victim.getInventory().getItem(7).getCount() == 5
                     && victim.getForcedPose() == null && !teammate.isSpectator()
@@ -251,6 +263,9 @@ public final class ZombieDamageTests {
                     && !curios.getRenders().get(0)
                     && !curios.getStacks().extractItem(0, 1, true).isEmpty(),
                     "Curios survival state or normal access was not restored");
+            var profile = store.read(lead).orElseThrow();
+            test.assertTrue(profile.active() == null && profile.statistics().history().stream()
+                    .anyMatch(result -> result.matchId().equals(session.id())), "Zombies profile was not settled");
             test.succeed();
         } finally {
             runtime.abortAll(now, date);
@@ -373,30 +388,13 @@ public final class ZombieDamageTests {
         }
     }
 
-    private record Host(ZombieMinecraftArena arena, Map<UUID, ServerPlayer> players,
-                        MinecraftPlayerSnapshot snapshots, ZombieMinecraftLife life)
-            implements ZombieSession.Host, ZombieRecovery.VerifiedPort {
-        public boolean reserve(UUID session, List<UUID> members) throws IOException { return arena.reserve(session, members); }
-        public byte[] capture(UUID player) throws IOException { return snapshots.capture(players.get(player)); }
-        public void enter(UUID player, UUID session, long sequence, int board, LocalDate date) throws IOException {
-            arena.enter(players.get(player), session);
+    private static int command(CommandDispatcher<CommandSourceStack> commands, ServerPlayer player,
+                               String action) throws IOException {
+        try {
+            return commands.execute("reapxr_zombies " + action, player.createCommandSourceStack());
+        } catch (CommandSyntaxException error) {
+            throw new IOException("Zombies command failed", error);
         }
-        public ZombieSession.Presence presence(UUID player) {
-            return arena.arrived(players.get(player), false) ? ZombieSession.Presence.ARENA : ZombieSession.Presence.ABSENT;
-        }
-        public void hud(UUID player, UUID session, Optional<ZombieHud.View> view) {}
-        public void settle(UUID player, UUID session, long sequence, Optional<ZombieRun.Result> result, Instant end, LocalDate date) {}
-        public boolean move(UUID player, boolean shop) { return !shop; }
-        public boolean revive(UUID helper, UUID target) { return life.revivePhysical(players.get(helper), players.get(target)); }
-        public void clearArena(UUID session) throws IOException { arena.clear(session); }
-        public void cleanup(UUID player, UUID session) throws IOException {
-            players.get(player).setForcedPose(null);
-            arena.cleanup(player, session);
-        }
-        public void restoreVerified(UUID player, byte[] expected) throws IOException {
-            snapshots.restoreAndVerify(players.get(player), expected);
-        }
-        public void release(UUID session) throws IOException { arena.release(session); }
     }
 
     private static final class NoInteractions implements ZombieInteractions.World {

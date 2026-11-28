@@ -53,6 +53,16 @@ public final class ZombieSessionTest {
    f=new Fake(root.resolve("disconnect"));s=f.session(A,B);check(s.start(NOW,DATE));check(s.nextWave(A));s.tick(NOW,DATE);f.where.put(B,Presence.ABSENT);s.tick(NOW,DATE);check(s.state()==State.CLOSED);check(f.reports.values().stream().allMatch(Optional::isEmpty));check(f.releases==1);
    f=new Fake(root.resolve("projection"));s=f.session(A,B);check(s.start(NOW,DATE));check(s.nextWave(A));s.tick(NOW,DATE);check(f.projected.get(A)==ZombieRun.Life.ACTIVE);check(s.fatalHit(A)==ZombieRun.FatalResult.DOWNED);s.tick(NOW,DATE);check(f.projected.get(A)==ZombieRun.Life.DOWNED);f.failProjection=true;s.tick(NOW,DATE);check(s.state()==State.CLOSED);check(f.reports.values().stream().allMatch(Optional::isEmpty));check(f.inv.get(A)[0]==1&&f.inv.get(B)[0]==2);
    f=new Fake(root.resolve("reserve"));s=f.session(A);f.denyReserve=true;check(!s.start(NOW,DATE));check(s.state()==State.CLOSED);check(f.enters==0);
+   var sequenceHost = new Fake(root.resolve("sequence"));
+   var failedSequence = new ZombieSession(sequenceHost.id, () -> {
+       check(sequenceHost.reserved);
+       throw new IOException("match counter");
+   }, A, List.of(A), 0, false, 42, WORLD, BOUNDS, sequenceHost.recovery,
+           sequenceHost, sequenceHost, sequenceHost, sequenceHost);
+   check(!failedSequence.start(NOW, DATE));
+   check(failedSequence.retryClose());
+   check(sequenceHost.releases == 1 && !sequenceHost.reserved && sequenceHost.enters == 0);
+   check(!sequenceHost.recovery.pending(A));
   }finally{try(var files=Files.walk(root)){for(var p:files.sorted(Comparator.reverseOrder()).toList())Files.deleteIfExists(p);}}
   System.out.println("ZombieSessionTest: "+checks+" checks passed");
  }

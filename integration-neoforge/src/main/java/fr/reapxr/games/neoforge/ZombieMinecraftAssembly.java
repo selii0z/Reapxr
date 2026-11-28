@@ -18,7 +18,7 @@ public final class ZombieMinecraftAssembly {
             return combat.attach(gameBus, session::mayTarget, session::death);
         }
     }
-    public static Prepared prepare(UUID id,long sequence,UUID leader,List<UUID> members,int map,boolean personal,boolean eligible,long seed,
+    public static Prepared prepare(UUID id,ZombieSession.Sequence sequence,UUID leader,List<UUID> members,int map,boolean personal,boolean eligible,long seed,
                                    ServerLevel level,ArenaDefinition.Bounds bounds,List<BlockPos> spawnPoints,
                                    ZombieRecovery recovery,MinecraftPlayerSnapshot snapshots,ZombieMinecraftHost.Arena arena,
                                    ZombieInteractions.World interactions,ZombieMinecraftCombat.Authority combatAuthority,

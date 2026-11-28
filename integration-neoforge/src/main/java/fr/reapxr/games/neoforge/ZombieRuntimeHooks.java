@@ -38,7 +38,10 @@ public final class ZombieRuntimeHooks implements ZombieShopPayloads.ServerEndpoi
     private void logout(PlayerEvent.PlayerLoggedOutEvent e){if(e.getEntity() instanceof ServerPlayer p&&p.getServer()!=null){var now=Instant.now();try{runtime(p.getServer()).leave(p.getUUID(),now,date(now));}catch(RuntimeException x){LOG.log(System.Logger.Level.ERROR,"Zombies logout cleanup failed",x);}}}
     private void stopping(ServerStoppingEvent e){var now=Instant.now();try{if(!runtime(e.getServer()).stop(now,date(now)))LOG.log(System.Logger.Level.ERROR,"Zombies recovery remains pending; retain survival snapshots");}catch(RuntimeException x){LOG.log(System.Logger.Level.ERROR,"Zombies shutdown failed",x);}}
     private void commands(RegisterCommandsEvent e){
-        e.getDispatcher().register(Commands.literal("reapxr_zombies")
+        registerCommands(e.getDispatcher());
+    }
+    public void registerCommands(com.mojang.brigadier.CommandDispatcher<net.minecraft.commands.CommandSourceStack> dispatcher) {
+        dispatcher.register(Commands.literal("reapxr_zombies")
             .then(Commands.literal("start").then(Commands.argument("map",IntegerArgumentType.integer(0,2)).executes(c->start(c.getSource().getPlayerOrException(),IntegerArgumentType.getInteger(c,"map")))))
             .then(Commands.literal("wave").executes(c->action(c.getSource().getPlayerOrException(),"wave")))
             .then(Commands.literal("shop").executes(c->action(c.getSource().getPlayerOrException(),"shop")))
