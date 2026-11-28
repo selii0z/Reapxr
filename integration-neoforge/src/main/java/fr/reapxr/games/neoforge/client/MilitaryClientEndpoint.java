@@ -35,7 +35,14 @@ public final class MilitaryClientEndpoint implements MilitaryPayloads.ClientEndp
         });
     }
     public GamesNetwork.ClientState state(){return binding().state(Minecraft.getInstance().getConnection());}
+    public boolean hasServerMenus() {
+        var connection = Minecraft.getInstance().getConnection();
+        return connection != null && net.neoforged.neoforge.network.registration.NetworkRegistry.hasChannel(
+                connection, MilitaryPayloads.Request.TYPE.id());
+    }
+
     public boolean send(GamesWire.Request request)throws IOException{
+        if (!hasServerMenus()) return false;
         var current=Minecraft.getInstance().getConnection();var packet=binding().request(current,request);
         if(packet.isEmpty())return false;
         PacketDistributor.sendToServer(new MilitaryPayloads.Request(packet.get()));return true;

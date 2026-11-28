@@ -1,0 +1,7 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+[[mods]]
+modId="reapxr_native_tests"
+version="1"
+displayName="REAPXR native tests"

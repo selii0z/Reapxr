@@ -22,7 +22,7 @@ public final class ReapxrHomeLayout {
         if (h < 210) return Optional.empty();
         int x = (width - w) / 2, y = (height - h) / 2;
         int gap = 4, head = Math.max(34, h * 18 / 100), bodyY = y + head + gap, bodyH = h - head - 2 * gap;
-        int navW = w * 11 / 100, profileW = w * 17 / 100, previewW = w * 23 / 100;
+        int navW = Math.max(88, w * 11 / 100), profileW = w * 17 / 100, previewW = w * 23 / 100;
         int navX = x + gap, profileX = navX + navW + gap, modesX = profileX + profileW + gap;
         int previewX = x + w - gap - previewW, modesW = previewX - gap - modesX;
         Rect nav = new Rect(navX, bodyY, navW, bodyH), modes = new Rect(modesX, bodyY, modesW, bodyH);

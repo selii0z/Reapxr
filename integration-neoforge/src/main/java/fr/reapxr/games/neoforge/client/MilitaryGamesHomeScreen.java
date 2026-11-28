@@ -12,7 +12,7 @@ import java.util.function.Supplier;
 import static fr.reapxr.games.core.MilitaryGamesHome.Rect;
 import static fr.reapxr.games.core.MilitaryVisualTheme.*;
 
-/** REAPXR main menu, based on the approved four-column mockup. Native compilation pending. */
+/** REAPXR main menu, based on the approved four-column mockup. Server-backed actions require a negotiated military channel. */
 public final class MilitaryGamesHomeScreen extends Screen {
     private final Screen parent;
     private final MilitaryClientEndpoint endpoint;
@@ -32,17 +32,34 @@ public final class MilitaryGamesHomeScreen extends Screen {
         super(Component.literal("REAPXR"));this.parent=parent;this.endpoint=Objects.requireNonNull(endpoint);this.zombies=zombieCommands?()->new ZombieLaunchScreen(this):null;
     }
     @Override protected void init(){
-        if(!opened){opened=true;connection=minecraft.getConnection();endpoint.connect();rankFloor=endpoint.state().sequence();
-            try{if(!endpoint.send(new GamesWire.MenuOpen(MilitaryMenus.Section.RANK)))status="Serveur indisponible";}catch(IOException|RuntimeException ex){status="Profil indisponible";}}
+        if (!opened) {
+            opened = true;
+            connection = minecraft.getConnection();
+            if (endpoint.hasServerMenus()) {
+                endpoint.connect();
+                rankFloor = endpoint.state().sequence();
+                try {
+                    if (!endpoint.send(new GamesWire.MenuOpen(MilitaryMenus.Section.RANK))) status = "Serveur indisponible";
+                } catch (IOException | RuntimeException ex) {
+                    status = "Profil indisponible";
+                }
+            }
+        }
         rebuild();
     }
     private void rebuild(){
         clearWidgets();layout=ReapxrHomeLayout.fit(width,height).orElse(null);
         if(layout==null){addRenderableWidget(MilitaryTheme.button("Retour",Math.max(0,width/2-40),Math.max(0,height-24),80,20,this::onClose));return;}
         var tabs=ReapxrHomeLayout.Tab.values();
-        for(int i=0;i<tabs.length;i++){var tab=tabs[i];var r=layout.tabs().get(i);addRenderableWidget(MilitaryTheme.button(tab.label,r.x(),r.y(),r.width(),r.height(),()->openTab(tab)));}
+        boolean serverMenus = endpoint.hasServerMenus();
+        for (int i = 0; i < tabs.length; i++) {
+            var tab = tabs[i];
+            var r = layout.tabs().get(i);
+            var button = addRenderableWidget(MilitaryTheme.button(tab.label, r.x(), r.y(), r.width(), r.height(), () -> openTab(tab)));
+            button.active = serverMenus || tab == ReapxrHomeLayout.Tab.MULTI || tab == ReapxrHomeLayout.Tab.SETTINGS;
+        }
         for(var mode:MilitaryGamesHome.Mode.values())addRenderableWidget(new CardButton(layout.cards().get(mode.ordinal()),mode));
-        var r=layout.launch();var launch=addRenderableWidget(new LaunchButton(r));launch.active=selected!=MilitaryGamesHome.Mode.ZOMBIES||zombies!=null;
+        var r=layout.launch();var launch=addRenderableWidget(new LaunchButton(r));launch.active=serverMenus && (selected!=MilitaryGamesHome.Mode.ZOMBIES||zombies!=null);
         var f=layout.frame();addRenderableWidget(MilitaryTheme.button("X",f.x()+f.width()-24,f.y()+5,18,18,this::onClose));
     }
     private void openTab(ReapxrHomeLayout.Tab tab){
@@ -52,12 +69,20 @@ public final class MilitaryGamesHomeScreen extends Screen {
             case PRESTIGE -> menu(MilitaryMenus.Section.RANK);
             case GROUP -> minecraft.setScreen(new MilitaryLobbyScreen(this,endpoint));
             case QUESTS -> menu(MilitaryMenus.Section.CHALLENGES);
-            case SETTINGS -> minecraft.setScreen(new MilitaryHudSettingsScreen(this,endpoint,GameCoordinator.Mode.DOMINATION));
+            case SETTINGS -> {
+                var mode = switch (selected) {
+                    case ZOMBIES -> GameCoordinator.Mode.ZOMBIES;
+                    case ROYALE -> GameCoordinator.Mode.BATTLE_ROYALE;
+                    case DOMINATION -> GameCoordinator.Mode.DOMINATION;
+                    case DEATHMATCH -> GameCoordinator.Mode.MATCH_A_MORT;
+                };
+                minecraft.setScreen(new MilitaryHudSettingsScreen(this, endpoint, mode));
+            }
         }
     }
     private void menu(MilitaryMenus.Section section){minecraft.setScreen(new MilitaryProgressScreen(this,endpoint,new GamesWire.MenuOpen(section)));}
     private void launch(){if(selected.legacy()){if(zombies==null)return;var screen=zombies.get();if(screen!=null)minecraft.setScreen(screen);else status="Zombies : migration en cours";}else minecraft.setScreen(new MilitaryLobbyScreen(this,endpoint,selected));}
-    @Override public void tick(){if(minecraft.getConnection()!=connection){minecraft.setScreen(null);return;}var s=endpoint.state();var p=s.menu().orElse(null);if(p!=null&&p.section()==MilitaryMenus.Section.RANK&&s.menuSequence()>rankFloor)rank=p;}
+    @Override public void tick(){if(minecraft.getConnection()!=connection){minecraft.setScreen(null);return;}if(!endpoint.hasServerMenus())return;var s=endpoint.state();var p=s.menu().orElse(null);if(p!=null&&p.section()==MilitaryMenus.Section.RANK&&s.menuSequence()>rankFloor)rank=p;}
     private void panel(GuiGraphics g,Rect r){MilitaryTheme.panel(g,r.x(),r.y(),r.width(),r.height(),4,0xF017171B,0xFF6D3438);}
     private void center(GuiGraphics g,Rect r,String s,int y,int color){g.drawCenteredString(font,font.plainSubstrByWidth(s,Math.max(0,r.width()-8)),r.x()+r.width()/2,y,color);}
     private void art(GuiGraphics g,String name,int x,int y,int w,int h,int sw,int sh){if(w>0&&h>0)g.blit(ResourceLocation.fromNamespaceAndPath("reapxr","textures/gui/military/home/"+name+".png"),x,y,w,h,0f,0f,sw,sh,sw,sh);}
@@ -72,18 +97,23 @@ public final class MilitaryGamesHomeScreen extends Screen {
         var o=layout.operator();var p=layout.prestige();var m=layout.modes();var a=layout.preview();
         center(g,o,"OPÉRATEUR",o.y()+6,TEXT);center(g,p,"PRESTIGE",p.y()+6,GOLD);center(g,m,"MODES DE JEU",m.y()+5,TEXT);center(g,a,"APERÇU DU MODE",a.y()+5,TEXT);
         String[] parts=rank==null?new String[0]:rank.subtitle().split(" · ");
-        center(g,o,parts.length==3?parts[0].replace("Grade","Niveau"):"Profil en attente",o.y()+23,GOLD);
+        center(g,o,parts.length==3?parts[0].replace("Grade","Niveau"):endpoint.hasServerMenus()?"Profil en attente":"Hors session",o.y()+23,GOLD);
         center(g,o,parts.length==3?parts[2]:"— XP",o.y()+37,TEXT);
-        if(o.height()>65){center(g,o,"Prochaine récompense",o.y()+54,MUTED);if(o.height()>78)center(g,o,"Voir Récompenses",o.y()+67,TEXT);}
-        center(g,p,parts.length==3?parts[1]:"—",p.y()+23,TEXT);if(p.height()>45)center(g,p,"Voir progression",p.y()+36,MUTED);
+        if(endpoint.hasServerMenus()&&o.height()>65){center(g,o,"Prochaine récompense",o.y()+54,MUTED);if(o.height()>78)center(g,o,"Voir Récompenses",o.y()+67,TEXT);}
+        center(g,p,parts.length==3?parts[1]:"—",p.y()+23,TEXT);if(endpoint.hasServerMenus()&&p.height()>45)center(g,p,"Voir progression",p.y()+36,MUTED);
         int imageH=Math.min((a.width()-10)*46/100,Math.max(15,a.height()/3));
         modeArt(g,selected,a.x()+5,a.y()+18,a.width()-10,imageH);
         int ay=a.y()+21+imageH;center(g,a,selected.label(),ay,TEXT);
         if(ay+14<layout.launch().y())center(g,a,selected.description(),ay+14,MUTED);
-        if(ay+29<layout.launch().y())center(g,a,selected.legacy()&&zombies==null?"Migration Zombies en cours":"Configuration dans le salon",ay+29,GOLD);
+        if(ay+29<layout.launch().y())center(g,a,!endpoint.hasServerMenus()?"Parties désactivées":selected.legacy()&&zombies==null?"Zombies indisponible":"Configuration dans le salon",ay+29,GOLD);
         if(!status.isEmpty()&&layout.launch().y()-11>ay+30)center(g,a,status,layout.launch().y()-11,MUTED);
         super.render(g,mx,my,delta);
     }
+    @Override
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        // Both screens paint their own background before drawing any content.
+    }
+
     @Override public boolean isPauseScreen(){return false;}
     @Override public void onClose(){minecraft.setScreen(parent);}
     private final class CardButton extends Button {
@@ -93,6 +123,6 @@ public final class MilitaryGamesHomeScreen extends Screen {
     }
     private final class LaunchButton extends Button {
         LaunchButton(Rect r){super(r.x(),r.y(),r.width(),r.height(),Component.literal("Lancer le mode"),b->launch(),DEFAULT_NARRATION);}
-        @Override protected void renderWidget(GuiGraphics g,int mx,int my,float dt){MilitaryTheme.panel(g,getX(),getY(),getWidth(),getHeight(),4,!active?DISABLED:isHoveredOrFocused()?0xFF228930:0xFF195F20,active?0xFF58D651:BORDER);center(g,new Rect(getX(),getY(),getWidth(),getHeight()),"LANCER LE MODE",getY()+6,active?TEXT:MUTED);}
+        @Override protected void renderWidget(GuiGraphics g,int mx,int my,float dt){MilitaryTheme.panel(g,getX(),getY(),getWidth(),getHeight(),4,!active?DISABLED:isHoveredOrFocused()?0xFF9B292E:0xFF742024,active?0xFFE54448:BORDER);center(g,new Rect(getX(),getY(),getWidth(),getHeight()),"LANCER LE MODE",getY()+6,active?TEXT:MUTED);}
     }
 }

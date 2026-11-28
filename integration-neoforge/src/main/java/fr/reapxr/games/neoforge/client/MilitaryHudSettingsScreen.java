@@ -43,6 +43,11 @@ public final class MilitaryHudSettingsScreen extends Screen {
         g.drawCenteredString(font,font.plainSubstrByWidth(hint,width-16),width/2,height-84,MUTED);super.render(g,mx,my,dt);
     }
     private void widget(GuiGraphics g,Element e){var p=editor.pixel(e,pw,ph);boolean selected=e==editor.selected();if(!p.visible()&&!selected)return;int x=px+p.x(),y=py+p.y();int alpha=(int)(p.alpha()*220);MilitaryTheme.panel(g,x,y,p.width(),p.height(),3,(alpha<<24)|0x17191B,selected?GOLD:((alpha<<24)|0x45484D));if(p.width()>8&&p.height()>9)g.drawString(font,font.plainSubstrByWidth(e.name(),p.width()-6),x+3,y+2,selected?GOLD:((int)(p.alpha()*255)<<24)|0xEEEEEE,false);}
+    @Override
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        // Both screens paint their own background before drawing any content.
+    }
+
     @Override public boolean isPauseScreen(){return false;}
     @Override public void onClose(){minecraft.setScreen(parent);}
 }

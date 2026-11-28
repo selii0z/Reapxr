@@ -1,31 +1,56 @@
-# Compilation native REAPXR — socle 24
+# Compiler REAPXR pour Minecraft 1.21.1
 
-**Ce projet ne fournit pas encore une version jouable.** Les événements de diagnostic seuls sont enregistrés par le point d'entrée ; aucun gameplay, réseau de jeu, mutation d'inventaire ou mixin n'est activé.
+Le serveur AllTheMons visé utilise NeoForge **21.1.249**. Le projet compile les sources cumulatives de REAPXR avec Java 21, ModDevGradle 2.0.148 et Gradle 8.14.3. Le wrapper et le script vérifient les empreintes de la distribution Gradle et du téléchargement de TaCZ.
 
-## Prérequis
-- JDK 21, `java` et `javac` accessibles dans le PATH.
-- Python 3.11 ou supérieur (pour le script de préflight et de vérification du JAR).
-- Gradle 8.x compatible avec ModDevGradle 2.0.148 (version effective à confirmer lors du build).
-- JAR autonome TaCZ 1.2.0 de Minecraft 1.21.1 / NeoForge, avec métadonnées littérales `tacz` / `1.2.0` et classes API attendues.
-- Version exacte NeoForge 21.1.x de l'instance cible, et accès aux dépôts Maven/Gradle.
+## Depuis la racine du dépôt
 
-Ne pas utiliser le JAR Field Orders comme dépendance TaCZ. La vérification autonome du JAR historique reste disponible dans `check-native.sh` ; elle n'est pas nécessaire pour compiler REAPXR.
-
-## Depuis le dossier `integration-neoforge`
-Remplacer les exemples de version et de chemin par les valeurs réelles. En Windows, utiliser `py -3` à la place de `python3` si nécessaire.
+Installer un JDK 21 complet et Python 3.11 ou plus récent. Le premier build télécharge les dépendances de Minecraft, NeoForge et TaCZ. La commande suivante compile le noyau, les adaptateurs serveur et client ainsi que les sources des mixins optionnels.
 
 ```sh
-python3 build-native.py --neo-version 21.1.123 --tacz-jar /chemin/vers/tacz.jar --preflight-only
-python3 build-native.py --neo-version 21.1.123 --tacz-jar /chemin/vers/tacz.jar
-python3 build-native.py --neo-version 21.1.123 --tacz-jar /chemin/vers/tacz.jar --diagnostic-jar
+python3 integration-neoforge/build-native.py
 ```
 
-La première commande vérifie les prérequis locaux seulement ; la deuxième compile tous les candidats natifs et les sources Java autonomes ; la troisième demande explicitement la création de `build/libs/REAPXR-diagnostic-0.1.0-dev.jar`. Un échec de Gradle ou de vérification du paquet renvoie un code non nul. `--gradle` accepte un chemin d'exécutable Gradle local. La version 21.1.123 est un exemple de syntaxe, pas une recommandation pour le serveur.
+Pour produire le paquet de diagnostic, utiliser la commande suivante. Sous Windows, remplacer `python3` par `py -3`.
 
-Le mode diagnostic ne contient pas les dépendances Minecraft, NeoForge, TaCZ ou Field Orders. Le script contrôle l'identité du mod, les classes et ressources attendues, l'absence de configurations de mixins et le marqueur de gameplay désactivé. Les contrôles ZIP ne constituent pas une preuve de compatibilité native ; seul le build effectif peut vérifier les signatures.
+```sh
+python3 integration-neoforge/build-native.py --diagnostic-jar
+```
 
-## Test en instance jetable, après compilation réussie
-Ne pas utiliser le monde de survie principal. Installer le diagnostic avec les dépendances exactes, côté serveur et client. Vérifier la détection de REAPXR dans la liste des mods, l'absence de crash au chargement, les messages serveur de démarrage et d'arrêt, puis la commande opérateur `/reapxr_diagnostic`. Aucun mode ne doit démarrer. Les sessions, protections, inventaires moddés, récupération après crash et événements de combat devront ensuite être assemblés et validés avant un JAR jouable.
+Le script vérifie le contenu de `integration-neoforge/build/libs/REAPXR-diagnostic-0.1.0-dev.jar`. Les mixins optionnels sont compilés séparément. Ils restent absents de ce paquet. Minecraft, NeoForge et TaCZ sont fournis par l’instance.
 
-## Tests déjà réalisés ici
-`bash ../test.sh` : 79 suites autonomes. `python3 test-build-native.py` : 10 tests Python avec archives factices (aucun chargement de classes Java). Aucun Gradle, aucun JAR TaCZ autonome, aucune compilation ni exécution Minecraft dans cet environnement.
+## Dépendances
+
+| Composant | Version de référence |
+| --- | --- |
+| Minecraft | 1.21.1 |
+| NeoForge | 21.1.249 |
+| TaCZ | 1.2.0 NeoForge, fichier Modrinth `O2Pfsh6w` |
+| SHA-256 du JAR TaCZ de référence | `b01384895b51a32e65ae9e2de6b99fa92b2f9285c2dafcac2112932fc93bff21` |
+
+Le téléchargement TaCZ est conservé sous `integration-neoforge/.gradle/reapxr/`. L’option `--tacz-jar /chemin/vers/tacz.jar` permet de compiler contre le JAR local de l’instance. Le script vérifie alors ses métadonnées et la présence des classes API. `--neo-version` et `--gradle` permettent de sélectionner une autre version précise de NeoForge 21.1.x ou un exécutable Gradle local.
+
+## Tests
+
+```sh
+bash test.sh
+python3 integration-neoforge/test-build-native.py
+```
+
+La première commande exécute les suites Java du noyau. La seconde vérifie le contrôle des dépendances et la structure du paquet sur des archives de test.
+
+## Vérifier le diagnostic sur un serveur dédié
+
+Dans une instance de test avec NeoForge 21.1.249, placer TaCZ 1.2.0 et le JAR diagnostic REAPXR dans le dossier `mods/`, puis démarrer le serveur sous Java 21. Après le message `Done`, exécuter `reapxr_diagnostic` dans la console, ou `/reapxr_diagnostic` en tant qu’opérateur dans le jeu. La réponse signale que le bootstrap diagnostic est actif. Exécuter ensuite `stop` et vérifier l’arrêt de REAPXR. Les parties multijoueurs nécessitent encore le raccordement et les essais des protections physiques.
+
+
+## Vérifier le client et la restauration d’inventaire
+
+Sur le client, ouvrir l’accueil via `/reapxr` en jeu ou le bouton de configuration de REAPXR dans la liste des mods. Sélectionner une carte, puis ouvrir **Paramètres** pour consulter le profil HUD du mode choisi.
+
+Après le premier build, le test natif s’exécute depuis `integration-neoforge` avec Gradle. Sous Windows, utiliser `gradlew.bat`.
+
+```sh
+./gradlew runGameTestServer -Pneo_version=21.1.249 -Ptacz_jar="$PWD/.gradle/reapxr/tacz-neoforge-1.21.1-1.2.0.jar"
+```
+
+Le test crée un joueur sur le serveur de test, vérifie qu’une capture avec le curseur occupé est refusée, essaie une sauvegarde mal formée, puis restaure la sauvegarde valide et vérifie les données enregistrées. Le scénario couvre les emplacements vanilla avec TaCZ chargé. Les fournisseurs d’emplacements Curios et les protections des arènes restent à raccorder et à valider.

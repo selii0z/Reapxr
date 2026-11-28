@@ -1,4 +1,10 @@
-# REAPXR — Socle 01 (migration du socle 64)
+# REAPXR
+
+Le dépôt contient les 504 fichiers du socle cumulatif 25 au commit `8c46268`. Le build de diagnostic cible Minecraft 1.21.1, NeoForge 21.1.249 et TaCZ 1.2.0. Voir la [procédure de compilation et de validation](integration-neoforge/BUILD.md).
+
+L’accueil diagnostic s’ouvre avec `/reapxr` en jeu ou via le bouton de configuration de REAPXR dans la liste des mods. La sélection des quatre cartes et l’éditeur local du HUD sont accessibles. Les actions dépendantes du serveur s’activent lorsque le canal de jeu est disponible. Le serveur de diagnostic expose `reapxr_diagnostic` et laisse les parties désactivées.
+
+## Historique de migration — socle 01
 
 Minecraft 1.21.1 / NeoForge 21.1 / Java 21. Projet indépendant dédié à Zombies, Battle Royale, Domination et Match à mort. Aucune progression Aventurier, contrat de SAPHXR ou expédition n'est ajoutée.
 

@@ -37,15 +37,25 @@ public final class MinecraftPlayerSnapshot implements MinecraftWorldPort.PlayerS
     public MinecraftPlayerSnapshot(Extension extension){this.extension=Objects.requireNonNull(extension);}
     @Override public byte[] capture(ServerPlayer p)throws IOException{
         if(!p.isAlive())throw new IOException("Cannot capture a dead player");
-        p.closeContainer();
+        MinecraftInventoryGuard.requireCleanMenu(p);
         CompoundTag n=new CompoundTag();n.putInt("version",VERSION);n.putUUID("player",p.getUUID());
         n.putString("dimension",p.serverLevel().dimension().location().toString());
         n.putDouble("x",p.getX());n.putDouble("y",p.getY());n.putDouble("z",p.getZ());n.putFloat("yaw",p.getYRot());n.putFloat("pitch",p.getXRot());
-        n.putInt("selected",p.getInventory().selected);n.put("inventory",p.getInventory().save(new ListTag()));
+        n.putInt("selected",p.getInventory().selected);n.put("inventory",checkedInventory(p,p.getInventory().save(new ListTag())));
         CompoundTag extra=Objects.requireNonNull(extension.capture(p));extension.validate(p,extra.copy());n.put("extension",extra.copy());
         ByteArrayOutputStream out=new ByteArrayOutputStream();NbtIo.writeCompressed(n,out);byte[] bytes=out.toByteArray();
         if(bytes.length>MAX_BYTES)throw new IOException("Snapshot too large");return bytes;
     }
+    private static ListTag checkedInventory(ServerPlayer player, Tag value) throws IOException {
+        if (!(value instanceof ListTag list) || (!list.isEmpty() && list.getElementType() != Tag.TAG_COMPOUND)) {
+            throw new IOException("Invalid inventory list");
+        }
+        Inventory detached = new Inventory(player);
+        detached.load(list.copy());
+        if (!detached.save(new ListTag()).equals(list)) throw new IOException("Inventory did not round-trip");
+        return list;
+    }
+
     @Override public void restoreAndVerify(ServerPlayer p,byte[] snapshot)throws IOException{
         if(snapshot.length==0||snapshot.length>MAX_BYTES)throw new IOException("Snapshot size");
         CompoundTag n=NbtIo.readCompressed(new ByteArrayInputStream(snapshot),NbtAccounter.create(MAX_BYTES));
@@ -55,10 +65,7 @@ public final class MinecraftPlayerSnapshot implements MinecraftWorldPort.PlayerS
         var server=p.getServer();if(server==null)throw new IOException("No server");var origin=server.getLevel(key);if(origin==null)throw new IOException("Original dimension unavailable");
         var dest=new MinecraftWorldPort.Destination(origin,n.getDouble("x"),n.getDouble("y"),n.getDouble("z"),n.getFloat("yaw"),n.getFloat("pitch"));
         int selected=n.getInt("selected");if(selected<0||selected>8)throw new IOException("Invalid selected slot");
-        ListTag items=n.getList("inventory",Tag.TAG_COMPOUND);
-        // Decode in a detached vanilla inventory first. Refuse silent loss during parsing.
-        Inventory decoded=new Inventory(p);decoded.load(items.copy());
-        if(!decoded.save(new ListTag()).equals(items))throw new IOException("Inventory did not round-trip");
+        ListTag items=checkedInventory(p,n.get("inventory"));
         CompoundTag extra=n.getCompound("extension");extension.validate(p,extra.copy());
         MinecraftInventoryGuard.requireCleanMenu(p);MinecraftWorldPort.teleport(p,dest);
         p.getInventory().load(items.copy());p.getInventory().selected=selected;p.getInventory().setChanged();
