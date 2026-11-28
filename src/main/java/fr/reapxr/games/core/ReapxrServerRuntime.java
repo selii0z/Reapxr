@@ -31,6 +31,7 @@ public final class ReapxrServerRuntime {
         binding=new MilitaryRuntimeBinding(combine(pvp,new ZombieLifecycle(){
             public void suspend(){zombies.suspend();}
             public void enable(){zombies.enable();}
+            public boolean recoverLogin(UUID player){return zombies.recoverLogin(player);}
             public void tick(){var now=clock.instant();zombies.tick(now,now.atZone(clock.getZone()).toLocalDate());}
             public void disconnect(UUID p){var now=clock.instant();zombies.leave(p,now,now.atZone(clock.getZone()).toLocalDate());}
             public boolean abort(){var now=clock.instant();return zombies.abortAll(now,now.atZone(clock.getZone()).toLocalDate());}
@@ -39,12 +40,22 @@ public final class ReapxrServerRuntime {
     public PartyRegistry parties(){return parties;}
     public ZombieServerRuntime zombies(){return zombies;}
     public MilitaryRuntimeBinding binding(){return binding;}
-    interface ZombieLifecycle {void suspend();void enable();void tick();void disconnect(UUID p);boolean abort();}
+    interface ZombieLifecycle {
+        void suspend();
+        void enable();
+        void tick();
+        boolean recoverLogin(UUID player);
+        void disconnect(UUID player);
+        boolean abort();
+    }
     static MilitaryRuntimeBinding.Lifecycle combine(MilitaryRuntimeBinding.Lifecycle pvp,ZombieLifecycle zombie){
         return new MilitaryRuntimeBinding.Lifecycle(){
             private boolean fault;
             public void recoverBoot()throws IOException{zombie.suspend();pvp.recoverBoot();if(pvp.faulty())throw new IOException("PvP boot incomplete");zombie.enable();}
-            public ServerMatchLifecycle.LoginDisposition login(UUID p)throws IOException{return pvp.login(p);}
+            public ServerMatchLifecycle.LoginDisposition login(UUID player) throws IOException {
+                if (!zombie.recoverLogin(player)) return ServerMatchLifecycle.LoginDisposition.BLOCKED;
+                return pvp.login(player);
+            }
             public void disconnect(UUID p){
                 // The binding already checked the current listener; stale logouts never reach here.
                 try{zombie.disconnect(p);}catch(RuntimeException e){fault=true;zombie.suspend();}

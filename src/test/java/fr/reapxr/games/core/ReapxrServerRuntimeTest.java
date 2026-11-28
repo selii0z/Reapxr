@@ -8,17 +8,22 @@ public final class ReapxrServerRuntimeTest {
     interface Attempt{void run()throws IOException;}
     static void fail(Attempt a)throws IOException{try{a.run();}catch(IOException e){ok(true);return;}throw new AssertionError("Expected failure");}
     static class Z implements ReapxrServerRuntime.ZombieLifecycle{
-        boolean enabled,abortOk=true,failTick;int ticks,aborts,leaves;List<String> order;
+        boolean enabled,abortOk=true,failTick,loginOk=true;int ticks,aborts,leaves;List<String> order;
         Z(List<String> order){this.order=order;}
         public void suspend(){enabled=false;order.add("suspend");}
         public void enable(){enabled=true;order.add("enable");}
         public void tick(){ticks++;if(failTick)throw new IllegalStateException("tick");}
+        public boolean recoverLogin(UUID p){order.add("zombie-login");return loginOk;}
         public void disconnect(UUID p){leaves++;}
         public boolean abort(){aborts++;order.add("abort");return abortOk;}
     }
     static class P extends MilitaryRuntimeBindingTest.Life{
         List<String> order;P(List<String> order){this.order=order;}
         @Override public void recoverBoot()throws IOException{order.add("boot");super.recoverBoot();}
+        @Override public ServerMatchLifecycle.LoginDisposition login(UUID player) {
+            order.add("shared-login");
+            return super.login(player);
+        }
         @Override public void recover()throws IOException{order.add("recover");super.recover();}
     }
     public static void main(String[] args)throws Exception{
@@ -26,7 +31,8 @@ public final class ReapxrServerRuntimeTest {
         var r=new MilitaryRuntimeBinding(ReapxrServerRuntime.combine(p,z),MilitaryRuntimeBindingTest.network());
         UUID player=UUID.randomUUID();Object a=new Object(),b=new Object();
         ok(!z.enabled&&!r.ready());r.start();ok(r.ready()&&z.enabled);ok(order.equals(List.of("suspend","boot","enable")));
-        ok(r.login(player,a)==NORMAL);ok(r.login(player,b)==NORMAL);r.logout(player,a);ok(z.leaves==0&&p.disconnects==0);r.tick();ok(z.ticks==1&&p.ticks==1);
+        order.clear();z.loginOk=false;ok(r.login(player,a)==BLOCKED);ok(order.equals(List.of("zombie-login")));
+        order.clear();z.loginOk=true;ok(r.login(player,a)==NORMAL);ok(order.equals(List.of("zombie-login","shared-login")));ok(r.login(player,b)==NORMAL);r.logout(player,a);ok(z.leaves==0&&p.disconnects==0);r.tick();ok(z.ticks==1&&p.ticks==1);
         r.logout(player,b);ok(z.leaves==1&&p.disconnects==1);r.logout(player,b);ok(z.leaves==1);
         p.failTick=true;fail(r::tick);ok(!r.ready()&&!z.enabled&&z.ticks==1);p.failTick=false;
         z.abortOk=false;order.clear();fail(r::recover);ok(!r.ready()&&!z.enabled);ok(order.contains("abort")&&order.contains("recover")&&order.indexOf("abort")<order.indexOf("recover"));

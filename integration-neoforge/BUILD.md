@@ -66,3 +66,5 @@ Les scénarios construisent leurs propres ports de test. Le bootstrap de diagnos
 Le fournisseur Curios prend en charge les emplacements de taille fixe dans la version 9.5.1 de Minecraft 1.21.1. Le registre refuse les versions non validées et les configurations dont les modificateurs changent le nombre d’emplacements. Curios reste facultatif pour le JAR de diagnostic.
 
 Le test d’escouade utilise `ZombieNativeFactory` avec les commandes serveur `reapxr_zombies start 0`, `wave` et `leave`. La fabrique raccorde le bail de chunks, le combat et les profils persistants à l’arène fournie par le serveur. L’accueil client détecte les commandes annoncées par le serveur pour ouvrir le salon Zombies. Le bootstrap de diagnostic n’expose pas ces commandes. Le lancement depuis un client sur un serveur dédié et le montage de la carte hors du test restent à valider.
+
+Le test d’escouade vérifie aussi une déconnexion qui laisse un inventaire en attente sur disque. À la reconnexion, le runtime partagé termine la restauration vanilla et Curios avant l’admission. Le lancement sur un serveur dédié avec un vrai client et la récupération après arrêt brutal restent à tester.

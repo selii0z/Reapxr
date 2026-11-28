@@ -115,6 +115,12 @@ public final class CuriosPacketTests {
                                                            SurvivalSnapshotStore snapshots) throws IOException {
         var catalog = ArmoryCatalog.base();
         var progress = new MilitaryProgressService(profiles, catalog, level -> 100, WeaponProgress::proposedCurve);
+        return testController(root, profiles, snapshots, catalog, progress, "reapxr:test_arena");
+    }
+
+    static MilitaryMatchController testController(Path root, MilitaryProfileStore profiles,
+                                                  SurvivalSnapshotStore snapshots, ArmoryCatalog catalog,
+                                                  MilitaryProgressService progress, String dimension) throws IOException {
         var workspace = new ArenaWorkspace(root.resolve("templates"), root.resolve("arenas"), 1024,
                 new ArenaWorkspace.Loader() {
                     public void load(UUID session, Path data, ArenaDefinition map) {
@@ -132,8 +138,8 @@ public final class CuriosPacketTests {
                     case "legacyGameActive" -> false;
                     default -> throw new AssertionError("Unexpected native test port: " + method.getName());
                 });
-        var maps = new ArenaSessionManager(workspace, "reapxr:test_arena", List.of());
+        var maps = new ArenaSessionManager(workspace, dimension, List.of());
         return new MilitaryMatchController(port, maps, snapshots, profiles, progress, catalog,
-                "reapxr:test_arena", Clock.systemUTC(), new Random(0), 1);
+                dimension, Clock.systemUTC(), new Random(0), 1);
     }
 }

@@ -70,8 +70,11 @@ public final class InventoryTests {
         helper.succeed();
     }
     static ServerPlayer connectedPlayer(GameTestHelper helper, String name) {
+        return connectedPlayer(helper, new GameProfile(UUID.randomUUID(), name));
+    }
+
+    static ServerPlayer connectedPlayer(GameTestHelper helper, GameProfile profile) {
         var level = helper.getLevel();
-        var profile = new GameProfile(UUID.randomUUID(), name);
         var client = ClientInformation.createDefault();
         var player = new ServerPlayer(level.getServer(), level, profile, client);
         var connection = new Connection(PacketFlow.SERVERBOUND);

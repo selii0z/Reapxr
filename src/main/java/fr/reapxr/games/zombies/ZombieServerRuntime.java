@@ -78,6 +78,25 @@ public final class ZombieServerRuntime {
         sessions.remove(s.id(),s);for(UUID p:s.members())players.remove(p,s);
     }}
     public void tick(Instant now,LocalDate date){thread();if(busy)return;busy=true;try{for(var s:List.copyOf(sessions.values())){s.tick(now,date);reap(s);}}finally{busy=false;}}
+    /** The authenticated replacement player is available for restoration during login. */
+    public boolean recoverLogin(UUID player) {
+        thread();
+        Objects.requireNonNull(player);
+        if (stopping) return false;
+        var session = players.get(player);
+        if (session == null) return true;
+        if (busy || (session.state() != ZombieSession.State.CLOSING
+                && session.state() != ZombieSession.State.CLOSED)) return false;
+        busy = true;
+        try {
+            session.retryClose();
+            reap(session);
+            return !players.containsKey(player);
+        } finally {
+            busy = false;
+        }
+    }
+
     public boolean wave(UUID p){thread();return enabled&&!stopping&&!busy&&session(p).filter(s->s.nextWave(p)).isPresent();}
     public boolean travel(UUID p,boolean shop){thread();return enabled&&!stopping&&!busy&&session(p).filter(s->s.travel(p,shop)).isPresent();}
     public boolean leave(UUID p,Instant now,LocalDate date){thread();var s=players.get(p);if(s==null)return false;s.stop(now,date);reap(s);return true;}

@@ -11,7 +11,10 @@ import fr.reapxr.games.core.SurvivalSnapshotStore;
 import fr.reapxr.games.core.ArmoryCatalog;
 import fr.reapxr.games.core.MilitaryProfileStore;
 import fr.reapxr.games.core.MilitaryProgressService;
-import fr.reapxr.games.core.PartyRegistry;
+import fr.reapxr.games.core.GameCoordinator;
+import fr.reapxr.games.core.GamesLobby;
+import fr.reapxr.games.core.ReapxrServerRuntime;
+import fr.reapxr.games.core.ServerMatchLifecycle.LoginDisposition;
 import fr.reapxr.games.core.WeaponProgress;
 import fr.reapxr.games.neoforge.CuriosInventoryHooks;
 import fr.reapxr.games.neoforge.MinecraftModSlotRegistry;
@@ -36,6 +39,7 @@ import fr.reapxr.games.zombies.ZombieSession;
 import fr.reapxr.games.zombies.ZombieShopRules;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.LocalDate;
@@ -112,41 +116,43 @@ public final class ZombieDamageTests {
                 entries.stream().map(ZombieDamageTests::block).toList(),
                 shop.stream().map(ZombieDamageTests::block).toList(), List.of(block(enemySpawn)));
         var world = level.dimension().location().toString();
-        var players = Map.of(victim.getUUID(), victim, teammate.getUUID(), teammate);
         var slots = MinecraftModSlotRegistry.forInstalledMods(Set.of(), Map.of());
         var root = server.getWorldPath(LevelResource.ROOT).resolve("reapxr-native-tests")
                 .resolve(victim.getUUID().toString());
         try (var store = new MilitaryProfileStore(root.resolve("profiles"))) {
-            runArena(test, victim, teammate, enemySpawn, plan, world, players, slots, store, root);
+            runArena(test, victim, teammate, enemySpawn, plan, world, slots, store, root);
         }
     }
 
     private static void runArena(GameTestHelper test, ServerPlayer victim, ServerPlayer teammate,
                                  BlockPos enemySpawn, ZombieArenaPlan plan, String world,
-                                 Map<UUID, ServerPlayer> players, MinecraftModSlotRegistry slots,
+                                 MinecraftModSlotRegistry slots,
                                  MilitaryProfileStore store, java.nio.file.Path root) throws IOException {
         var level = test.getLevel();
         var server = level.getServer();
-        var recovery = new ZombieRecovery(new SurvivalSnapshotStore(root.resolve("pending")));
-        var reservation = new Reservation();
+        var snapshots = new SurvivalSnapshotStore(root.resolve("pending"));
+        var recovery = new ZombieRecovery(snapshots);
+        var catalog = ArmoryCatalog.base();
+        var progress = new MilitaryProgressService(store, catalog, rank -> 100, WeaponProgress::proposedCurve);
+        var controller = CuriosPacketTests.testController(root, store, snapshots, catalog, progress, world);
         var nativeFactory = new AtomicReference<ZombieNativeFactory>();
-        var runtime = new ZombieServerRuntime(new ZombieServerRuntime.Factory() {
-            public boolean ready(List<UUID> members, int map) { return nativeFactory.get().ready(members, map); }
-            public ZombieSession create(UUID id, UUID leader, List<UUID> members, int map) {
-                return nativeFactory.get().create(id, leader, members, map);
-            }
-        }, reservation);
-        var authority = new ZombieNativeAuthority(server, runtime,
-                (session, player, dimension) -> session.equals(reservation.owner)
-                        && world.equals(dimension) && players.containsKey(player),
-                entity -> nativeFactory.get().identify(entity));
+        var shared = new ReapxrServerRuntime(controller, catalog,
+                () -> new GamesLobby.Policy(Set.of(GameCoordinator.Mode.ZOMBIES), 4, 0),
+                id -> server.getPlayerList().getPlayer(id) != null, new ZombieServerRuntime.Factory() {
+                    public boolean ready(List<UUID> members, int map) { return nativeFactory.get().ready(members, map); }
+                    public ZombieSession create(UUID id, UUID leader, List<UUID> members, int map) {
+                        return nativeFactory.get().create(id, leader, members, map);
+                    }
+                }, Clock.systemUTC());
+        var runtime = shared.zombies();
+        var binding = shared.binding();
+        var authority = new ZombieNativeAuthority(server, controller, runtime, entity -> nativeFactory.get().identify(entity));
         var life = new ZombieMinecraftLife(server, runtime, new ZombieMinecraftLife.Authority() {
             public boolean owns(ServerPlayer player, UUID session) { return nativeFactory.get().owns(player, session); }
             public void suspendCombat(ServerPlayer player) {}
         });
         var damage = new ZombieMinecraftDamage(runtime, authority, life);
         var bus = NeoForge.EVENT_BUS;
-        var progress = new MilitaryProgressService(store, ArmoryCatalog.base(), rank -> 100, WeaponProgress::proposedCurve);
         var profiles = new ZombieProfileLifecycle(store, progress, new ZombieProgress(progress, root.resolve("records")));
         nativeFactory.set(new ZombieNativeFactory(level, plan, recovery, slots, profiles, bus, () -> true,
                 ignored -> new NoInteractions(), new ZombieMinecraftCombat.Authority() {
@@ -157,7 +163,7 @@ public final class ZombieDamageTests {
                         damage.blast(player, position);
                     }
                 }, life));
-        var parties = new PartyRegistry();
+        var parties = shared.parties();
         var party = parties.create(victim.getUUID());
         parties.invite(victim.getUUID(), teammate.getUUID(), 1, 100);
         parties.accept(teammate.getUUID(), party.id(), 2, 4);
@@ -195,8 +201,11 @@ public final class ZombieDamageTests {
         bus.register(inventoryHooks);
         try {
             test.assertTrue(curios.getStacks().isItemValid(1, equipment), "Curios fixture tag was not loaded");
-            runtime.enable();
-            test.assertTrue(command(commands, victim, "start 1") == 0 && reservation.owner == null,
+            binding.start();
+            test.assertTrue(binding.login(lead, victim.connection) == LoginDisposition.NORMAL
+                    && binding.login(teammate.getUUID(), teammate.connection) == LoginDisposition.NORMAL,
+                    "Shared runtime did not admit normal connections");
+            test.assertTrue(command(commands, victim, "start 1") == 0 && controller.available(),
                     "Unconfigured map acquired a reservation");
             test.assertTrue(command(commands, victim, "start 0") == 1, "Could not start arena session");
             test.assertTrue(curios.getStacks().getStackInSlot(0).isEmpty()
@@ -250,7 +259,7 @@ public final class ZombieDamageTests {
             test.assertTrue(curios.getStacks().extractItem(1, 1, false).isEmpty(),
                     "Arena accepted normal Curios unequip");
             test.assertTrue(command(commands, victim, "leave") == 1, "Arena recovery failed: " + session.failure());
-            test.assertTrue(reservation.owner == null && nativeFactory.get().ready(List.of(lead), 0)
+            test.assertTrue(controller.available() && nativeFactory.get().ready(List.of(lead), 0)
                     && victim.getInventory().getItem(7).is(Items.EMERALD)
                     && victim.getInventory().getItem(7).getCount() == 5
                     && victim.getForcedPose() == null && !teammate.isSpectator()
@@ -266,9 +275,33 @@ public final class ZombieDamageTests {
             var profile = store.read(lead).orElseThrow();
             test.assertTrue(profile.active() == null && profile.statistics().history().stream()
                     .anyMatch(result -> result.matchId().equals(session.id())), "Zombies profile was not settled");
+            test.assertTrue(command(commands, victim, "start 0") == 1, "Failed to start the reconnect session");
+            var interrupted = runtime.session(lead).orElseThrow();
+            test.assertTrue(recovery.pending(lead) && recovery.pending(teammate.getUUID()),
+                    "Reconnect session did not save both inventories");
+            var identity = victim.getGameProfile();
+            server.getPlayerList().remove(victim);
+            test.assertTrue(server.getPlayerList().getPlayer(lead) == null, "Old connection remained registered");
+            binding.logout(lead, victim.connection);
+            test.assertTrue(interrupted.state() == ZombieSession.State.CLOSING && recovery.pending(lead)
+                    && !recovery.pending(teammate.getUUID()) && controller.zombieEquipmentLease(interrupted.id(), lead, world),
+                    "Offline recovery did not retain the correct player snapshot and lease");
+            test.assertTrue(!runtime.recoverLogin(lead), "Offline player bypassed the pending recovery");
+
+            var replacement = InventoryTests.connectedPlayer(test, identity);
+            test.assertTrue(replacement != victim && server.getPlayerList().getPlayer(lead) == replacement,
+                    "Reconnect did not load a fresh player");
+            test.assertTrue(binding.login(lead, replacement.connection) == LoginDisposition.NORMAL
+                    && !recovery.pending(lead)
+                    && runtime.count() == 0 && controller.available(),
+                    "Reconnect did not release the resolved recovery");
+            test.assertTrue(replacement.getInventory().getItem(7).is(Items.EMERALD)
+                    && replacement.getInventory().getItem(7).getCount() == 5
+                    && survivalCurios.equals(slots.capture(replacement)),
+                    "Reconnect did not restore the real vanilla and Curios inventories");
             test.succeed();
         } finally {
-            runtime.abortAll(now, date);
+            binding.stop();
             bus.unregister(inventoryHooks);
             bus.unregister(gunHooks);
             bus.unregister(damage);
@@ -373,19 +406,6 @@ public final class ZombieDamageTests {
 
     private static Block block(BlockPos pos) {
         return new Block(pos.getX(), pos.getY(), pos.getZ());
-    }
-
-    private static final class Reservation implements ZombieServerRuntime.Reservation {
-        private UUID owner;
-        public boolean reserve(UUID session, Set<UUID> members) {
-            if (owner != null) return false;
-            owner = session;
-            return true;
-        }
-        public void release(UUID session) {
-            if (!session.equals(owner)) throw new IllegalStateException("Foreign reservation");
-            owner = null;
-        }
     }
 
     private static int command(CommandDispatcher<CommandSourceStack> commands, ServerPlayer player,
