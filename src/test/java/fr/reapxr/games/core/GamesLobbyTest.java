@@ -11,7 +11,27 @@ public final class GamesLobbyTest {
     interface Attempt{void run()throws Exception;}
     static void rejects(Attempt a,Class<? extends Throwable> type)throws Exception{try{a.run();}catch(Exception e){if(!type.isInstance(e))throw new AssertionError("expected "+type,e);checks++;return;}throw new AssertionError("expected "+type);}
     static Settings custom(MapRotation.Variant v,int n,int squad,boolean fill){var q=Settings.quick(v);return new Settings(v,Preset.CUSTOM,n,squad,BotDifficulty.ELITE,fill,q.rules(),Set.of(),true,true,true);}
+    private static void selectedMapAndGroupRevision()throws Exception{
+        UUID a=UUID.randomUUID(),b=UUID.randomUUID();var parties=new PartyRegistry();
+        var last=new AtomicReference<Plan>();var calls=new AtomicInteger();
+        var maps=new AtomicReference<>(List.of(new MapRotation.Arena("one",Set.of(TEAM),2,64,true),new MapRotation.Arena("two",Set.of(TEAM),2,64,true),new MapRotation.Arena("br",Set.of(BR),16,100,true)));
+        var lobby=new GamesLobby(parties,ArmoryCatalog.base(),()->new Policy(EnumSet.allOf(GameCoordinator.Mode.class),100,100),maps::get,p->true,()->true,plan->{last.set(plan);calls.incrementAndGet();return UUID.randomUUID();});
+        var party=parties.create(a);parties.invite(a,b,0,100);parties.accept(b,party.id(),1,4);
+        var initial=lobby.open(a).draft();var blue=lobby.chooseSide(a,initial.token(),initial.revision(),BLUE).draft();var ready=lobby.chooseSide(b,blue.token(),blue.revision(),RED).draft();
+        rejects(()->lobby.launch(b,ready.token(),ready.revision(),"two"),SecurityException.class);
+        rejects(()->lobby.launch(a,ready.token(),ready.revision(),"../two"),IllegalArgumentException.class);
+        rejects(()->lobby.launch(a,ready.token(),ready.revision(),"br"),IllegalStateException.class);
+        var prior=maps.get();maps.set(List.of(prior.getFirst()));rejects(()->lobby.launch(a,ready.token(),ready.revision(),"two"),IllegalStateException.class);maps.set(prior);check(calls.get()==0);
+        parties.leave(b);parties.invite(a,b,2,100);parties.accept(b,party.id(),3,4);
+        rejects(()->lobby.launch(a,ready.token(),ready.revision(),"two"),IllegalStateException.class);
+        var fresh=lobby.open(a);check(fresh.draft().members().equals(ready.members()));check(fresh.draft().revision()>ready.revision());check(fresh.draft().sides().isEmpty());check(!fresh.canLaunch());
+        var first=lobby.chooseSide(a,fresh.draft().token(),fresh.draft().revision(),BLUE).draft();var second=lobby.chooseSide(b,first.token(),first.revision(),RED).draft();
+        lobby.launch(a,second.token(),second.revision(),"two");check(calls.get()==1);check(last.get().mapId().equals("two"));check(last.get().humans().equals(Set.of(a,b)));
+        rejects(()->lobby.launch(a,second.token(),second.revision(),"two"),IllegalStateException.class);check(calls.get()==1);
+        var current=lobby.open(a).draft();lobby.launch(a,current.token(),current.revision());check(last.get().mapId()==null);check(calls.get()==2);
+    }
     public static void main(String[] args)throws Exception{
+        selectedMapAndGroupRevision();
         var a=UUID.randomUUID();var b=UUID.randomUUID();var c=UUID.randomUUID();var outsiders=UUID.randomUUID();var online=new HashSet<>(Set.of(a,b,c,outsiders));
         var parties=new PartyRegistry();var available=new AtomicBoolean(true);var fail=new AtomicBoolean(false);var last=new AtomicReference<Plan>();var launched=new AtomicInteger();
         var policy=new AtomicReference<>(new Policy(EnumSet.allOf(GameCoordinator.Mode.class),100,100));
