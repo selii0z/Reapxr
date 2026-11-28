@@ -43,3 +43,12 @@ jobs:
         working-directory: integration-neoforge
         run: |
           ./gradlew --no-daemon runGameTestServer -Pneo_version=21.1.249 -Ptacz_jar="$PWD/.gradle/reapxr/tacz-neoforge-1.21.1-1.2.0.jar"
+      - name: Physical PvP terrain on a disposable dedicated server
+        working-directory: integration-neoforge
+        run: |
+          mkdir -p run/pvp-terrain
+          rm -f run/pvp-terrain/pvp-terrain-pass.txt
+          printf 'eula=true\n' > run/pvp-terrain/eula.txt
+          printf 'level-type=minecraft:flat\nserver-port=0\nview-distance=2\nsimulation-distance=2\n' > run/pvp-terrain/server.properties
+          ./gradlew --no-daemon runPvpTerrainServer -Pneo_version=21.1.249 -Ptacz_jar="$PWD/.gradle/reapxr/tacz-neoforge-1.21.1-1.2.0.jar"
+          test "$(cat run/pvp-terrain/pvp-terrain-pass.txt)" = 'PASS: 228 physical spawn positions'
