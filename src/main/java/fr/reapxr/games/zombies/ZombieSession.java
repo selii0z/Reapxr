@@ -168,7 +168,7 @@ public final class ZombieSession {
                     if(run.hud(p).isPresent()&&run.hud(p).orElseThrow().shop()!=(actual==Presence.SHOP)){stopRequested=true;break;}}
                 if(!stopRequested){
                     run.tick();
-                    if(run.view(leader).phase()!=ZombieRun.Phase.FINISHED){spawns.step();combat.tick();}
+                    if(run.view(leader).phase()!=ZombieRun.Phase.FINISHED){spawns.step();combat.tick(powers);}
                     for(UUID p:members)host.project(p,session,run.life(p));
                     if(run.view(leader).phase()!=ZombieRun.Phase.FINISHED&&run.clock()%10==0)for(UUID p:members)host.hud(p,session,run.hud(p));
                 }
