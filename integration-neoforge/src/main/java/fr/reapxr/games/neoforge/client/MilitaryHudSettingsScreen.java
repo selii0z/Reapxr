@@ -34,7 +34,7 @@ public final class MilitaryHudSettingsScreen extends Screen {
     @Override public void render(GuiGraphics g,int mx,int my,float dt){
         MilitaryTheme.background(g,width,height);g.drawCenteredString(font,"PERSONNALISATION HUD",width/2,7,GOLD);
         if(width<230||height<200){g.drawCenteredString(font,"Agrandis la fenêtre",width/2,height/2,MUTED);return;}
-        var p=editor.placement();String summary=editor.mode()+" · "+editor.selected()+" · "+p.scale()+"% · "+p.opacity()+"%"+(p.visible()?"":" · Masqué");
+        var p=editor.placement();String summary=modeLabel(editor.mode())+" · "+elementLabel(editor.selected())+" · "+p.scale()+"% · "+p.opacity()+"%"+(p.visible()?"":" · Masqué");
         MilitaryTheme.panel(g,px,py,pw,ph,3,0xFF353B3E,BORDER);g.enableScissor(px,py,px+pw,py+ph);
         try{for(var e:HudProfiles.supported(editor.mode()))if(e!=editor.selected())widget(g,e);widget(g,editor.selected());}finally{g.disableScissor();}
         g.drawCenteredString(font,font.plainSubstrByWidth(summary,width-16),width/2,height-95,TEXT);
@@ -42,7 +42,34 @@ public final class MilitaryHudSettingsScreen extends Screen {
         if(!status.isEmpty()&&!status.equals("Enregistré"))hint=status;
         g.drawCenteredString(font,font.plainSubstrByWidth(hint,width-16),width/2,height-84,MUTED);super.render(g,mx,my,dt);
     }
-    private void widget(GuiGraphics g,Element e){var p=editor.pixel(e,pw,ph);boolean selected=e==editor.selected();if(!p.visible()&&!selected)return;int x=px+p.x(),y=py+p.y();int alpha=(int)(p.alpha()*220);MilitaryTheme.panel(g,x,y,p.width(),p.height(),3,(alpha<<24)|0x17191B,selected?GOLD:((alpha<<24)|0x45484D));if(p.width()>8&&p.height()>9)g.drawString(font,font.plainSubstrByWidth(e.name(),p.width()-6),x+3,y+2,selected?GOLD:((int)(p.alpha()*255)<<24)|0xEEEEEE,false);}
+    private void widget(GuiGraphics g,Element e){var p=editor.pixel(e,pw,ph);boolean selected=e==editor.selected();if(!p.visible()&&!selected)return;int x=px+p.x(),y=py+p.y();int alpha=(int)(p.alpha()*220);MilitaryTheme.panel(g,x,y,p.width(),p.height(),3,(alpha<<24)|0x17191B,selected?GOLD:((alpha<<24)|0x45484D));if(p.width()>8&&p.height()>9)g.drawString(font,font.plainSubstrByWidth(elementLabel(e),p.width()-6),x+3,y+2,selected?GOLD:((int)(p.alpha()*255)<<24)|0xEEEEEE,false);}
+    private static String modeLabel(Mode mode) {
+        return switch (mode) {
+            case ZOMBIES -> "Zombies";
+            case BATTLE_ROYALE -> "Battle Royale";
+            case DOMINATION -> "Domination";
+            case MATCH_A_MORT -> "Match à mort";
+        };
+    }
+
+    private static String elementLabel(Element element) {
+        return switch (element) {
+            case MINIMAP -> "Minicarte";
+            case SCORE -> "Score";
+            case FEED -> "Éliminations";
+            case HEALTH -> "Santé";
+            case AMMO -> "Munitions";
+            case STREAKS -> "Séries";
+            case NOTICES -> "Notifications";
+            case TEAM -> "Équipe";
+            case GAS -> "Zone de gaz";
+            case CASH -> "Solde";
+            case CONTRACT -> "Objectif de partie";
+            case WAVE -> "Vague";
+            case HITMARKER -> "Indicateur de touche";
+        };
+    }
+
     @Override
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         // Both screens paint their own background before drawing any content.
