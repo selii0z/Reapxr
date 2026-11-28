@@ -13,7 +13,47 @@ public final class MilitaryMenusTest {
     static int index(MilitaryMenus.Page p,String name){for(int i=0;i<p.rows().size();i++)if(p.rows().get(i).label().startsWith(name))return i;throw new AssertionError("Missing "+name+" in "+p);}
     static MilitaryMenus.Page click(MilitaryMenus.Session s,MilitaryMenus.Page p,String name)throws IOException{return s.click(p.revision(),index(p,name));}
     static void advance(MilitaryProfileStore store,MilitaryProgressService service,UUID id,LocalDate date,long xp)throws IOException{long seq=store.allocateMatch();var match=UUID.randomUUID();service.start(id,seq,match,MilitaryChallenges.Mode.DEATHMATCH,"terminal",true,date);service.apply(id,seq,match,new MilitaryProgressService.Event(1,date,Map.of(),Map.of(),xp,List.of(new MilitaryProgressService.WeaponAward("tacz:m4a1",1000000,Map.of()))));service.finish(new MilitaryStatistics.Report(seq,match,id,MilitaryChallenges.Mode.DEATHMATCH,"terminal",Instant.now(),1,MilitaryStatistics.Outcome.INTERRUPTED,true,OptionalInt.empty(),MilitaryStatistics.Counts.empty(),0,Map.of(),0,0));}
+    static void rewardsAndActiveProfile()throws Exception{
+        Path dir=Files.createTempDirectory("reapxr-rewards");
+        var date=LocalDate.of(2026,11,28);var clock=Clock.fixed(date.atStartOfDay(ZoneOffset.UTC).toInstant(),ZoneOffset.UTC);
+        var cat=ArmoryCatalog.base();var player=UUID.randomUUID();
+        try(var store=new MilitaryProfileStore(dir)){
+            var service=new MilitaryProgressService(store,cat,l->100,WeaponProgress::proposedCurve);
+            var menu=new MilitaryMenus(service,cat,clock,p->true).connect(player);
+            var page=menu.open(COSMETICS);check(page.title().equals("Récompenses militaires"));
+            check(page.rows().get(index(page,"Classes personnalisées")).detail().contains("grade 4"));
+            check(page.rows().get(index(page,"Prochains déblocages")).detail().startsWith("Grade "));
+            check(click(menu,page,"Prochains").section()==RANK);
+            check(click(menu,menu.open(COSMETICS),"Armes et accessoires").section()==ARMORY);
+            check(click(menu,menu.open(COSMETICS),"Classes personnalisées").section()==CLASSES);
+            check(click(menu,menu.open(COSMETICS),"Défis et récompenses").section()==CHALLENGES);
+            var before=store.read(player).orElseThrow();page=menu.open(COSMETICS);
+            check(GamesWire.decodeResponse(GamesWire.encodeResponse(new GamesWire.Envelope(1,new GamesWire.Menu(page)))).equals(new GamesWire.Envelope(1,new GamesWire.Menu(page))));
+            check(store.read(player).orElseThrow().equals(before));
+            advance(store,service,player,date,5500);page=menu.open(COSMETICS);
+            check(page.rows().get(index(page,"Prochains déblocages")).detail().equals("Tous les accès de grade sont débloqués"));
+            check(page.rows().get(index(page,"Classes personnalisées")).detail().equals("Disponibles"));
+            var confirmation=click(menu,menu.open(RANK),"Passer");
+            for(var mode:MilitaryChallenges.Mode.values()){
+                long seq=store.allocateMatch();var id=UUID.randomUUID();var map=mode==MilitaryChallenges.Mode.ZOMBIES?"zombies:board_0":"trial";
+                service.start(player,seq,id,mode,map,true,date);var active=store.read(player).orElseThrow();
+                rejectsEdits(service,player,cat);check(store.read(player).orElseThrow().equals(active));
+                check(!menu.open(RANK).rows().getFirst().enabled());
+                service.finish(new MilitaryStatistics.Report(seq,id,player,mode,map,clock.instant(),1,MilitaryStatistics.Outcome.INTERRUPTED,true,OptionalInt.empty(),MilitaryStatistics.Counts.empty(),0,Map.of(),0,0));
+            }
+            reject(IllegalStateException.class,()->menu.click(confirmation.revision(),1));
+            var pre=store.read(player).orElseThrow();click(menu,click(menu,menu.open(RANK),"Passer"),"Confirmer");
+            var post=store.read(player).orElseThrow();check(post.challenges().rank().prestige()==1);check(post.armory().equals(pre.armory()));check(post.cosmetics().equals(pre.cosmetics()));
+            check(menu.open(COSMETICS).rows().get(3).detail().startsWith("Grade "));
+        }finally{try(var files=Files.walk(dir)){for(var f:files.sorted(Comparator.reverseOrder()).toList())Files.deleteIfExists(f);}}
+    }
+    private static void rejectsEdits(MilitaryProgressService service,UUID player,ArmoryCatalog cat)throws Exception{
+        reject(IllegalStateException.class,()->service.prestige(player));
+        reject(IllegalStateException.class,()->service.saveClass(player,0,new MilitaryArmory(cat).presets().getFirst()));
+        reject(IllegalStateException.class,()->service.selectCosmetics(player,"operator_001",null,null));
+    }
     public static void main(String[] args)throws Exception{
+        rewardsAndActiveProfile();
         Path dir=Files.createTempDirectory("fo-menus");try(var store=new MilitaryProfileStore(dir)){var cat=ArmoryCatalog.base();var service=new MilitaryProgressService(store,cat,l->100,WeaponProgress::proposedCurve);var date=LocalDate.of(2026,11,27);var clock=Clock.fixed(date.atStartOfDay(ZoneOffset.UTC).toInstant(),ZoneOffset.UTC);var editable=new AtomicBoolean(true);var menus=new MilitaryMenus(service,cat,clock,p->editable.get());UUID a=UUID.randomUUID(),b=UUID.randomUUID();var sa=menus.connect(a);var sb=menus.connect(b);
             var p=sa.open(RANK);check(p.subtitle().contains("Grade 1"));check("rank/grade_01".equals(p.emblem()));check(!p.rows().getFirst().enabled());var init=p;reject(SecurityException.class,()->sa.click(init.revision(),0));reject(IllegalArgumentException.class,()->sa.click(init.revision(),99));
             p=sa.open(CLASSES);var cls=click(sa,p,"Classe 1");var presets=click(sa,cls,"Copier");check(!presets.rows().get(1).enabled());var lockedPresets=presets;reject(SecurityException.class,()->sa.click(lockedPresets.revision(),1));reject(IllegalStateException.class,()->sa.click(init.revision(),0));
