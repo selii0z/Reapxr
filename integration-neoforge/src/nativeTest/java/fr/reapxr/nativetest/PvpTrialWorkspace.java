@@ -13,6 +13,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 
@@ -47,7 +49,9 @@ final class PvpTrialWorkspace implements ArenaSessionManager.Workspace {
     }
     public boolean idle(){return owner==null&&!tickets.blocked();}
     private void clearMap()throws IOException{
-        scope();var b=map.bounds();var found=new ArrayList<Entity>();
+        scope();
+        for(var c:chunks(map))if(!level.areEntitiesLoaded(ChunkPos.asLong(c.x(),c.z()))||!level.isPositionEntityTicking(new BlockPos(c.x()*16,64,c.z()*16)))throw new IOException("Arena entity chunks not ready");
+        var b=map.bounds();var found=new ArrayList<Entity>();
         for(var e:level.getAllEntities()){
             var p=e.blockPosition();
             if(p.getX()>=b.min().x()&&p.getX()<=b.max().x()&&p.getZ()>=b.min().z()&&p.getZ()<=b.max().z()){
