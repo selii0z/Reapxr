@@ -121,6 +121,13 @@ public final class CuriosPacketTests {
     static MilitaryMatchController testController(Path root, MilitaryProfileStore profiles,
                                                   SurvivalSnapshotStore snapshots, ArmoryCatalog catalog,
                                                   MilitaryProgressService progress, String dimension) throws IOException {
+        return testController(root, profiles, snapshots, catalog, progress, dimension, null);
+    }
+
+    static MilitaryMatchController testController(Path root, MilitaryProfileStore profiles,
+                                                  SurvivalSnapshotStore snapshots, ArmoryCatalog catalog,
+                                                  MilitaryProgressService progress, String dimension,
+                                                  Restore restore) throws IOException {
         var workspace = new ArenaWorkspace(root.resolve("templates"), root.resolve("arenas"), 1024,
                 new ArenaWorkspace.Loader() {
                     public void load(UUID session, Path data, ArenaDefinition map) {
@@ -136,10 +143,18 @@ public final class CuriosPacketTests {
                 (proxy, method, args) -> switch (method.getName()) {
                     case "cleanupOrphans" -> null;
                     case "legacyGameActive" -> false;
+                    case "restoreAndPersist" -> {
+                        if (restore == null) throw new AssertionError("Unexpected native recovery");
+                        yield restore.persist((UUID) args[0], (byte[]) args[1]);
+                    }
                     default -> throw new AssertionError("Unexpected native test port: " + method.getName());
                 });
         var maps = new ArenaSessionManager(workspace, dimension, List.of());
         return new MilitaryMatchController(port, maps, snapshots, profiles, progress, catalog,
                 dimension, Clock.systemUTC(), new Random(0), 1);
+    }
+
+    interface Restore {
+        boolean persist(UUID player, byte[] payload) throws IOException;
     }
 }

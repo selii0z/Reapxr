@@ -17,7 +17,7 @@ public final class ZombieLaunchScreen extends Screen {
         for(int i=0;i<3;i++){final int index=i;int bw=(w-8)/3;addRenderableWidget(MilitaryTheme.button((selected==i?"[ ":"")+"Carte "+(i+1)+(selected==i?" ]":""),x+i*(bw+4),y,bw,20,()->{selected=index;rebuild();}));}
         addRenderableWidget(MilitaryTheme.button("Préparer la partie (1 à 4 joueurs)", x, y + 30, w, 20,
                 () -> { sent = true; send("start " + selected); }));
-        addRenderableWidget(MilitaryTheme.button("Lancer la vague",x,y+54,w,20,()->{send("wave");onClose();}));
+        addRenderableWidget(MilitaryTheme.button("Lancer la vague",x,y+54,w,20,()->{send("wave");minecraft.setScreen(null);}));
         int half=(w-4)/2;addRenderableWidget(MilitaryTheme.button("Zone sécurisée",x,y+78,half,20,()->send("shop")));addRenderableWidget(MilitaryTheme.button("Arène",x+half+4,y+78,half,20,()->send("arena")));
         addRenderableWidget(MilitaryTheme.button("Quitter la partie",x,y+102,half,20,()->{send("leave");onClose();}));addRenderableWidget(MilitaryTheme.button("Retour",x+half+4,y+102,half,20,this::onClose));
     }

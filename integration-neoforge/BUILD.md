@@ -61,10 +61,24 @@ Les scénarios natifs couvrent cinq parcours avec TaCZ et Curios 9.5.1 chargés.
 - Paquets Curios 9.5.1 via le registre réseau NeoForge. Les actions normales fonctionnent en survie. Le filtre bloque les mutations pendant la réservation Zombies et la récupération. Une action en attente est vérifiée au moment de son exécution sur le thread serveur.
 - Préparation du kit Battle Royale et validation de sa réserve de munitions avec l’API TaCZ.
 
-Les scénarios construisent leurs propres ports de test. Le bootstrap de diagnostic laisse les parties désactivées. Le mixin réseau Curios est activé par le mod de test et s’appuie sur le verrou commun de REAPXR. Le raccordement du serveur de jeu reste à valider. Le scénario de vague utilise des dégâts Minecraft directs. Le déclenchement des tirs depuis un client connecté et la compatibilité avec le modpack AllTheMons complet restent à tester.
+Les scénarios construisent leurs propres ports de test. Le bootstrap de diagnostic laisse les parties désactivées. Les mixins d’inventaire Minecraft et Curios sont activés par le mod de test et s’appuient sur le verrou commun de REAPXR. La compatibilité avec le modpack AllTheMons complet reste à vérifier.
 
 Le fournisseur Curios prend en charge les emplacements de taille fixe dans la version 9.5.1 de Minecraft 1.21.1. Le registre refuse les versions non validées et les configurations dont les modificateurs changent le nombre d’emplacements. Curios reste facultatif pour le JAR de diagnostic.
 
-Le test d’escouade utilise `ZombieNativeFactory` avec les commandes serveur `reapxr_zombies start 0`, `wave` et `leave`. La fabrique raccorde le bail de chunks, le combat et les profils persistants à l’arène fournie par le serveur. L’accueil client détecte les commandes annoncées par le serveur pour ouvrir le salon Zombies. Le bootstrap de diagnostic n’expose pas ces commandes. Le lancement depuis un client sur un serveur dédié et le montage de la carte hors du test restent à valider.
+Le test d’escouade utilise `ZombieNativeFactory` avec les commandes serveur `reapxr_zombies start 0`, `wave` et `leave`. La fabrique raccorde le bail de chunks, le combat et les profils persistants à l’arène fournie par le serveur. L’accueil client détecte les commandes annoncées par le serveur pour ouvrir le salon Zombies.
 
-Le test d’escouade vérifie aussi une déconnexion qui laisse un inventaire en attente sur disque. À la reconnexion, le runtime partagé termine la restauration vanilla et Curios avant l’admission. Le lancement sur un serveur dédié avec un vrai client et la récupération après arrêt brutal restent à tester.
+Le test d’escouade vérifie aussi une déconnexion qui laisse un inventaire en attente sur disque. À la reconnexion, le runtime partagé termine la restauration vanilla et Curios avant l’admission.
+
+## Lancer l’arène Zombies de test
+
+Depuis `integration-neoforge`, lancer le serveur de développement dédié.
+
+```sh
+./gradlew runZombieTrialServer -Pneo_version=21.1.249 -Ptacz_jar="$PWD/.gradle/reapxr/tacz-neoforge-1.21.1-1.2.0.jar"
+```
+
+L’instance utilise `run/zombie-trial` pour le monde et l’état de récupération. Connecter un client de développement avec TaCZ 1.2.0 et Curios 9.5.1, ouvrir `/reapxr`, puis sélectionner **Zombies**, **Lancer le mode** et **Carte 1**. **Préparer la partie** transfère le joueur dans l’arène avec le kit TaCZ. Rouvrir le salon pour lancer la vague ou quitter la partie. La zone sécurisée sert à vérifier les déplacements. Les achats et les cartes 2 et 3 restent à raccorder à ce scénario.
+
+Lors de l’essai depuis le client, les tirs TaCZ ont terminé la première vague et le HUD a affiché cinq éliminations et 500 points. Le retour en survie a restauré l’état d’entrée.
+
+Le test de récupération sur serveur dédié enregistre le monde avec cinq zombies actifs et le kit de partie, puis interrompt le processus. À la reconnexion, la position, les niveaux d’expérience, l’inventaire et l’accessoire Curios retrouvent les valeurs d’avant l’entrée. Le serveur archive la sauvegarde restaurée et écarte les entités de l’ancienne vague au chargement de la dimension de test.

@@ -34,6 +34,10 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("reapxr_native_tests")
 @PrefixGameTestTemplate(false)
 public final class InventoryTests {
+    public InventoryTests() {
+        if (Boolean.getBoolean("reapxr.zombies.trial")) new ZombieTrial().register();
+    }
+
     @GameTest(template = "empty")
     public static void vanillaSnapshot(GameTestHelper helper) throws IOException {
         var player = connectedPlayer(helper, "ReapxrTest");

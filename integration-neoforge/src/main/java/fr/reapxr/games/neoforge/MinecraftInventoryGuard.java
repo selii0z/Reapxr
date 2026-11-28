@@ -50,8 +50,10 @@ public final class MinecraftInventoryGuard {
     public static boolean offhand(ServerPlayer p){return InventoryMutationGate.offhandSwap(state(p),ownMenu(p),p.containerMenu.getCarried().isEmpty());}
     public static boolean mayTravel(ServerPlayer p,String target,boolean targetProtected){return InventoryMutationGate.travel(state(p),targetProtected,p.getUUID(),target,travel.get());}
     public static boolean mayTravel(ServerPlayer p,String target){
+        if(p==null)return false;
         try{return mayTravel(p,target,Objects.requireNonNull(lookup.apply(p.getServer())).protectedDimension(target));}
-        catch(RuntimeException failure){return false;}
+        // Only the synchronous internal transition is valid without a working gate.
+        catch(RuntimeException failure){return InventoryMutationGate.travel(State.LOCKED,true,p.getUUID(),target,travel.get());}
     }
     @FunctionalInterface interface Operation { void run() throws IOException; }
     static void trustedTravel(ServerPlayer p,String target,Operation operation)throws IOException{

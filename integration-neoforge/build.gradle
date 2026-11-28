@@ -23,7 +23,7 @@ sourceSets {
         java.srcDir 'optional-mixins'
         resources {
             srcDir 'optional-mixins'
-            include 'reapxr.curios.mixins.json'
+            include 'reapxr.curios.mixins.json', 'reapxr.inventory.mixins.json'
         }
         compileClasspath = sourceSets.main.output + sourceSets.main.compileClasspath
     }
@@ -43,6 +43,13 @@ neoForge {
             sourceSet = sourceSets.nativeTest
             gameDirectory = file('run/gametest')
             systemProperty 'neoforge.enabledGameTestNamespaces', 'reapxr_native_tests'
+        }
+        zombieTrialServer {
+            server()
+            sourceSet = sourceSets.nativeTest
+            gameDirectory = file('run/zombie-trial')
+            systemProperty 'reapxr.zombies.trial', 'true'
+            programArgument 'nogui'
         }
         client { client(); loadedMods = [mods.reapxr]; gameDirectory = file('run/client') }
         server { server(); loadedMods = [mods.reapxr]; gameDirectory = file('run/server'); programArgument 'nogui' }

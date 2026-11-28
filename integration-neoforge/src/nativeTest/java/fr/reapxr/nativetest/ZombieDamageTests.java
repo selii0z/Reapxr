@@ -417,7 +417,7 @@ public final class ZombieDamageTests {
         }
     }
 
-    private static final class NoInteractions implements ZombieInteractions.World {
+    static final class NoInteractions implements ZombieInteractions.World {
         public Optional<ZombieInteractions.Actor> actor(UUID player) { return Optional.empty(); }
         public Optional<ZombieInteractions.Target> target(ZombieCommerce.Access access, long id) { return Optional.empty(); }
         public boolean visible(UUID player, ZombieInteractions.Target target) { return false; }

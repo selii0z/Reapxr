@@ -8,3 +8,6 @@ displayName="REAPXR native tests"
 
 [[mixins]]
 config="reapxr.curios.mixins.json"
+
+[[mixins]]
+config="reapxr.inventory.mixins.json"
