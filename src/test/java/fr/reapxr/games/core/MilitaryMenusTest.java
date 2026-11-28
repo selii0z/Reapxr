@@ -52,7 +52,38 @@ public final class MilitaryMenusTest {
         reject(IllegalStateException.class,()->service.saveClass(player,0,new MilitaryArmory(cat).presets().getFirst()));
         reject(IllegalStateException.class,()->service.selectCosmetics(player,"operator_001",null,null));
     }
+    static void armoryDetails()throws Exception{
+        Path dir=Files.createTempDirectory("reapxr-armory-menu");
+        var date=LocalDate.of(2026,11,28);var clock=Clock.fixed(date.atStartOfDay(ZoneOffset.UTC).toInstant(),ZoneOffset.UTC);
+        var cat=ArmoryCatalog.base();var player=UUID.randomUUID();var gun="tacz:m4a1";
+        try(var store=new MilitaryProfileStore(dir)){
+            var service=new MilitaryProgressService(store,cat,l->100,WeaponProgress::proposedCurve);
+            var menu=new MilitaryMenus(service,cat,clock,p->true).connect(player);
+            var page=click(menu,menu.open(ARMORY),gun);check(page.rows().get(1).label().equals("Camouflages"));
+            check(page.rows().get(1).detail().equals("0 / 7 débloqués"));
+            page=click(menu,page,"Camouflages");check(page.rows().size()==8);check(page.subtitle().contains(gun));
+            check(page.rows().stream().skip(1).allMatch(r->!r.enabled()&&r.detail().endsWith("À débloquer")));
+            check(page.rows().get(index(page,"Éliminations à la tête")).detail().equals("0 / 100 · À débloquer"));
+            check(click(menu,page,"Retour").title().equals(gun));
+            long seq=store.allocateMatch();var id=UUID.randomUUID();service.start(player,seq,id,MilitaryChallenges.Mode.DEATHMATCH,"trial",true,date);
+            var challenge=WeaponProgress.Challenge.HEADSHOTS;
+            service.apply(player,seq,id,new MilitaryProgressService.Event(1,date,Map.of(),Map.of(),5500,List.of(new MilitaryProgressService.WeaponAward(gun,1000000,Map.of(challenge,100L)))));
+            service.finish(new MilitaryStatistics.Report(seq,id,player,MilitaryChallenges.Mode.DEATHMATCH,"trial",clock.instant(),1,MilitaryStatistics.Outcome.INTERRUPTED,true,OptionalInt.empty(),MilitaryStatistics.Counts.empty(),0,Map.of(),0,0));
+            page=click(menu,click(menu,menu.open(ARMORY),gun),"Camouflages");
+            check(page.subtitle().contains("1 / 7 débloqués"));check(page.rows().get(index(page,"Éliminations à la tête")).detail().equals("100 / 100 · Débloqué"));
+            var arm=new MilitaryArmory(cat);service.saveClass(player,0,arm.presets().getFirst());
+            var cls=click(menu,menu.open(CLASSES),"Classe 1");page=click(menu,cls,"Accessoires principaux");
+            var option=page.rows().stream().filter(r->r.label().startsWith("Équiper")&&r.enabled()).findFirst().orElseThrow();
+            check(option.detail().endsWith("Disponible"));page=click(menu,page,option.label());
+            var before=store.read(player).orElseThrow().armory().classes().get(0);check(before.primary().attachments().size()==1);
+            check(page.rows().stream().anyMatch(r->r.label().startsWith("Retirer")&&r.detail().endsWith("Équipé")));
+            cls=click(menu,page,"Retour");page=click(menu,cls,"Arme principale");check(page.rows().get(index(page,gun)).detail().endsWith("Équipée"));
+            click(menu,page,gun);check(store.read(player).orElseThrow().armory().classes().get(0).equals(before));
+            service.prestige(player);page=click(menu,click(menu,menu.open(ARMORY),gun),"Camouflages");check(page.subtitle().contains("1 / 7 débloqués"));
+        }finally{try(var files=Files.walk(dir)){for(var f:files.sorted(Comparator.reverseOrder()).toList())Files.deleteIfExists(f);}}
+    }
     public static void main(String[] args)throws Exception{
+        armoryDetails();
         rewardsAndActiveProfile();
         Path dir=Files.createTempDirectory("fo-menus");try(var store=new MilitaryProfileStore(dir)){var cat=ArmoryCatalog.base();var service=new MilitaryProgressService(store,cat,l->100,WeaponProgress::proposedCurve);var date=LocalDate.of(2026,11,27);var clock=Clock.fixed(date.atStartOfDay(ZoneOffset.UTC).toInstant(),ZoneOffset.UTC);var editable=new AtomicBoolean(true);var menus=new MilitaryMenus(service,cat,clock,p->editable.get());UUID a=UUID.randomUUID(),b=UUID.randomUUID();var sa=menus.connect(a);var sb=menus.connect(b);
             var p=sa.open(RANK);check(p.subtitle().contains("Grade 1"));check("rank/grade_01".equals(p.emblem()));check(!p.rows().getFirst().enabled());var init=p;reject(SecurityException.class,()->sa.click(init.revision(),0));reject(IllegalArgumentException.class,()->sa.click(init.revision(),99));
