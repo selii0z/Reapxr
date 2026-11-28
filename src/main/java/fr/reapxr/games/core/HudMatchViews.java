@@ -21,6 +21,29 @@ public final class HudMatchViews {
                        List<MilitaryCombatEvents.Notice> notices,List<ScoreRow> scoreboard){
         public View{objectives=List.copyOf(objectives);allies=List.copyOf(allies);markers=List.copyOf(markers);available=Map.copyOf(available);feed=List.copyOf(feed);notices=List.copyOf(notices);scoreboard=List.copyOf(scoreboard);}
     }
+    /** Client presentation only: retain absolute rankings and the viewer's own row.
+     * Pagination cannot reveal rows that the server did not include in the view. */
+    public record RankedRow(int rank,ScoreRow score){}
+    public record ScorePage(int index,int pages,List<RankedRow> rows,Optional<RankedRow> pinned){
+        public ScorePage{rows=List.copyOf(rows);Objects.requireNonNull(pinned);}
+    }
+    public static ScorePage scorePage(View view,UUID viewer,int capacity,long requestedPage){
+        Objects.requireNonNull(view);Objects.requireNonNull(viewer);
+        if(capacity<1||capacity>100||requestedPage<0)throw new IllegalArgumentException("Score page");
+        var all=new ArrayList<RankedRow>();RankedRow own=null;
+        for(var row:view.scoreboard()){
+            var ranked=new RankedRow(all.size()+1,row);all.add(ranked);
+            if(row.id().equals(viewer))own=ranked;
+        }
+        // Reserve a row only when the full board does not fit. On very small
+        // screens, one row still cycles through all competitors.
+        boolean pin=own!=null&&all.size()>capacity&&capacity>1;
+        if(pin)all.remove(own);
+        int slots=capacity-(pin?1:0);
+        int pages=Math.max(1,(all.size()+slots-1)/slots);
+        int index=(int)(requestedPage%pages),start=index*slots;
+        return new ScorePage(index,pages,all.subList(start,Math.min(all.size(),start+slots)),pin?Optional.of(own):Optional.empty());
+    }
     private static List<ScoreRow> sorted(List<ScoreRow> rows){return rows.stream().sorted(Comparator.comparingInt(ScoreRow::kills).reversed().thenComparingInt(ScoreRow::deaths).thenComparing(ScoreRow::id)).toList();}
     private static List<MilitaryCombatEvents.Notice> personal(UUID id,List<MilitaryCombatEvents.Notice> notices){return notices.stream().filter(n->n.actor().equals(id)).toList();}
     private static List<MilitaryCombatEvents.FeedEntry> feed(MilitaryCombatEvents events){var f=events.feed();return f.subList(Math.max(0,f.size()-8),f.size());}
