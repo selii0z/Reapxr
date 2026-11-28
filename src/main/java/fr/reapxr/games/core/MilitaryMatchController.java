@@ -378,8 +378,9 @@ public final class MilitaryMatchController implements GamesLobby.Launcher {
         var known=r.arena.scores().stream().map(s->s.fighter().id()).collect(java.util.stream.Collectors.toSet());
         if(targets==null||targets.size()>64||!known.containsAll(targets))return false;
         if(location!=null&&!r.spatialCues.acceptsLocation(session,location))return false;
+        if(command.orElseThrow().action()==ArenaEffects.WorldAction.TROPHY&&location==null)return false;
         var eligible=targets.stream().filter(p->!r.presence.offline(p)&&r.arena.contains(p)).collect(java.util.stream.Collectors.toSet());
-        try{emitNotices(r.effects.resolve(token,eligible,date()));for(UUID target:eligible)r.bots.projectLife(target);if(location!=null&&!r.finished()){var cues=r.spatialCues.resolved(session,r.elapsed(),location,command.orElseThrow().action());if(!cues.isEmpty())port.arenaCues(session,cues);}return true;}catch(IOException|RuntimeException e){faulty=true;throw e;}
+        try{var resolved=r.effects.resolve(token,eligible,date(),location);emitNotices(resolved.notices());for(UUID target:eligible)r.bots.projectLife(target);if(location!=null&&!r.finished()&&!resolved.intercepted()){var cues=r.spatialCues.resolved(session,r.elapsed(),location,command.orElseThrow().action());if(!cues.isEmpty())port.arenaCues(session,cues);}return true;}catch(IOException|RuntimeException e){faulty=true;throw e;}
     }
     /** Native adapter is responsible for crate proximity, ownership and physical removal. */
     public boolean claimArenaCare(UUID session,UUID actor,UUID token)throws IOException{
