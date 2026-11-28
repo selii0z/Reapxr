@@ -37,7 +37,13 @@ public final class MinecraftPvpTrialTerrain {
     public static void prepare(ServerLevel level)throws IOException{
         scope(level);
         if(!level.players().isEmpty())throw new IOException("Trial dimension occupied");
-        for(var map:PvpTrialMaps.definitions()){
+        for(var map:PvpTrialMaps.definitions())prepareMap(level,map);
+    }
+    /** Caller holds the selected map chunks and the exclusive workspace reservation. */
+    public static void prepareMap(ServerLevel level,ArenaDefinition map)throws IOException{
+        scope(level);
+        if(!level.players().isEmpty())throw new IOException("Trial dimension occupied");
+        if(!PvpTrialMaps.definitions().contains(map))throw new IOException("Foreign trial map");
             var layout=new PvpTrialLayout(map);var b=map.bounds();
             for(int cx=Math.floorDiv(b.min().x(),16);cx<=Math.floorDiv(b.max().x(),16);cx++)
                 for(int cz=Math.floorDiv(b.min().z(),16);cz<=Math.floorDiv(b.max().z(),16);cz++)
@@ -52,7 +58,6 @@ public final class MinecraftPvpTrialTerrain {
                 var pos=new BlockPos(p.x(),p.y(),p.z());
                 if(!level.getBlockState(pos.below()).isFaceSturdy(level,pos.below(),Direction.UP)||!level.isEmptyBlock(pos)||!level.isEmptyBlock(pos.above())||!level.getFluidState(pos).isEmpty()||!level.getFluidState(pos.above()).isEmpty())throw new IOException("Unsafe trial spawn: "+pos);
             }
-        }
     }
     public static Map<UUID,ArenaDefinition.Block> assignments(ArenaDefinition map,GamesLobby.Plan plan){
         return new PvpTrialLayout(map).assign(plan);
