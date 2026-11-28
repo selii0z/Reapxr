@@ -3,6 +3,7 @@ package fr.reapxr.games.neoforge;
 import fr.reapxr.games.core.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
@@ -51,7 +52,12 @@ public final class MinecraftBotWorld implements BotEntityBridge.World<Pathfinder
     }
     @Override public Optional<BotMatchRuntime.Senses> observe(PathfinderMob e,long tick)throws IOException{var sensed=binding.senses(e,tick);if(sensed.isEmpty())return sensed;var s=sensed.get();var a=TaCZBotWeapons.ammo((MilitaryBotEntity)e);return Optional.of(new BotMatchRuntime.Senses(s.position(),a.magazine(),a.reserve(),s.busy()||a.busy(),s.recentlyHit(),s.enemies(),s.allies(),s.sites()));}
     @Override public boolean canFight(PathfinderMob e){return e instanceof MilitaryBotEntity bot&&bot.militaryActive()&&e.isAlive()&&inside(e.blockPosition())&&binding.canFight(e.getUUID());}
-    @Override public boolean visibleEnemy(PathfinderMob e,UUID id){return level.getEntity(id) instanceof LivingEntity t&&t.isAlive()&&(!(t instanceof MilitaryBotEntity bot)||!bot.isInvisible())&&inside(t.blockPosition())&&binding.enemy(e.getUUID(),id)&&e.distanceToSqr(t)<=90*90&&e.hasLineOfSight(t)&&!binding.smokeObscures(new BotBrain.Pos(e.getX(),e.getEyeY(),e.getZ()),new BotBrain.Pos(t.getX(),t.getEyeY(),t.getZ()));}
+    @Override public boolean visibleEnemy(PathfinderMob e,UUID id){
+        if(!canFight(e)||!(level.getEntity(id) instanceof LivingEntity t)||!t.isAlive()||t.isRemoved()||t.level()!=level)return false;
+        if(t instanceof ServerPlayer p){if(p.isSpectator()||p.isCreative()||level.getServer().getPlayerList().getPlayer(id)!=p)return false;}
+        else if(!(t instanceof MilitaryBotEntity bot)||bot.isInvisible()||MinecraftRoyaleBodies.isBody(t))return false;
+        return inside(t.blockPosition())&&binding.enemy(e.getUUID(),id)&&e.distanceToSqr(t)<=90*90&&e.hasLineOfSight(t)&&!binding.smokeObscures(new BotBrain.Pos(e.getX(),e.getEyeY(),e.getZ()),new BotBrain.Pos(t.getX(),t.getEyeY(),t.getZ()));
+    }
     @Override public boolean navigate(PathfinderMob e,BotBrain.Pos dest){
         var p=BlockPos.containing(dest.x(),dest.y(),dest.z());if(!inside(p)||!inside(p.above()))return false;
         var path=e.getNavigation().createPath(p,0);if(path==null||!path.canReach())return false;
@@ -72,6 +78,10 @@ public final class MinecraftBotWorld implements BotEntityBridge.World<Pathfinder
         e.moveTo(dest.x(),dest.y(),dest.z(),e.getYRot(),e.getXRot());return e.distanceToSqr(dest.x(),dest.y(),dest.z())<.01;
     }
     @Override public void stop(PathfinderMob e){e.getNavigation().stop();}
+    @Override public void deactivate(PathfinderMob e)throws IOException{
+        if(!(e instanceof MilitaryBotEntity bot)||bot.level()!=level||!level.getServer().isSameThread())throw new IOException("Foreign bot deactivation");
+        bot.militaryActive(false);stop(bot);TaCZBotWeapons.suspend(bot);
+    }
     @Override public void fire(PathfinderMob e,UUID target,double error)throws IOException{if(canFight(e)&&visibleEnemy(e,target)&&level.getEntity(target) instanceof LivingEntity t)TaCZBotWeapons.fire((MilitaryBotEntity)e,t,error);}
     @Override public void reload(PathfinderMob e)throws IOException{if(canFight(e))TaCZBotWeapons.reload((MilitaryBotEntity)e);}
     @Override public boolean interact(PathfinderMob e,String site)throws IOException{return canFight(e)&&binding.interact(e,site);}

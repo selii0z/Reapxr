@@ -8,13 +8,21 @@ import java.util.random.RandomGenerator;
  * Loader must verify physical spawns/blocks, actual dimension, and world unload before activation. */
 public final class ArenaSessionManager {
     public record Active(UUID session,ArenaDefinition map,MapRotation.Variant variant,Set<UUID> members,boolean running){public Active{members=Set.copyOf(members);}}
-    private final ArenaWorkspace workspace;
+    /** Exclusive arena mount. Production copies terrain; the disposable test runtime
+     * can use a dedicated dimension with equivalent reservation and cleanup guarantees. */
+    public interface Workspace {
+        boolean available(ArenaDefinition map);
+        void mount(UUID session,ArenaDefinition map)throws IOException;
+        void cleanup(UUID session)throws IOException;
+        void cleanupOrphans()throws IOException;
+    }
+    private final Workspace workspace;
     private final MapRotation rotation=new MapRotation();
     private Map<String,ArenaDefinition> maps;
     private final String dimension;
     private Active active;
     private UUID preparing;
-    public ArenaSessionManager(ArenaWorkspace workspace,String dimension,Collection<ArenaDefinition> definitions){
+    public ArenaSessionManager(Workspace workspace,String dimension,Collection<ArenaDefinition> definitions){
         this.workspace=Objects.requireNonNull(workspace);if(dimension==null||dimension.isBlank())throw new IllegalArgumentException("Dimension required");this.dimension=dimension;
         replaceDefinitions(definitions);
     }
@@ -40,7 +48,7 @@ public final class ArenaSessionManager {
                 .filter(a->a.id().equals(mapId)&&a.available()&&a.variants().contains(variant)&&fighters>=a.min()&&fighters<=a.max())
                 .findFirst().orElseThrow(()->new IllegalStateException("Selected map unavailable"));
         var map=maps.get(selected.id());
-        preparing=session.id();workspace.prepare(session.id(),map);active=new Active(session.id(),map,variant,session.players(),false);preparing=null;return active;
+        preparing=session.id();workspace.mount(session.id(),map);active=new Active(session.id(),map,variant,session.players(),false);preparing=null;return active;
     }
     private static boolean compatible(GameCoordinator.Mode mode,MapRotation.Variant variant){return switch(mode){case ZOMBIES->false;case BATTLE_ROYALE->variant==MapRotation.Variant.BR;case DOMINATION->variant==MapRotation.Variant.DOMINATION||variant==MapRotation.Variant.GRANDE_DOMINATION;case MATCH_A_MORT->variant==MapRotation.Variant.INDIVIDUAL||variant==MapRotation.Variant.TEAM;};}
     private Active require(UUID session){if(active==null||!active.session.equals(session))throw new IllegalStateException("Stale arena");return active;}

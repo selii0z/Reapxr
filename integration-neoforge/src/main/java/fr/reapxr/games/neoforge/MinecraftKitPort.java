@@ -17,8 +17,13 @@ public final class MinecraftKitPort implements PhysicalKitInstaller.Port<List<It
     public boolean authorized(UUID session,UUID player)throws IOException{return authority.allowed(session,require(player));}
     public List<ItemStack> stage(MatchLoadouts.Kit kit)throws IOException{return TaCZKitFactory.stage(kit,server.registryAccess());}
     public void replace(UUID player,List<ItemStack> staged)throws IOException{
-        var p=require(player);p.closeContainer();var inv=p.getInventory();inv.clearContent();
-        for(int i=0;i<staged.size();i++)inv.setItem(i,staged.get(i).copy());
+        var p=require(player);
+        if(p.getServer()!=server||!server.isSameThread()||p.isRemoved()||!p.isAlive())throw new IOException("Invalid kit target");
+        MinecraftInventoryGuard.requireCleanMenu(p);
+        if(staged==null||staged.isEmpty()||staged.size()>36||staged.stream().anyMatch(s->s==null||s.isEmpty()||s.getCount()>s.getMaxStackSize()))throw new IOException("Invalid staged kit");
+        var copy=staged.stream().map(ItemStack::copy).toList();
+        var inv=p.getInventory();inv.clearContent();
+        for(int i=0;i<copy.size();i++)inv.setItem(i,copy.get(i));
         inv.selected=0;inv.setChanged();p.inventoryMenu.broadcastChanges();
     }
     public boolean matches(UUID player,List<ItemStack> staged)throws IOException{
