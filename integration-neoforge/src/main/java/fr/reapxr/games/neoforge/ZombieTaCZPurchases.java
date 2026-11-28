@@ -34,7 +34,7 @@ public final class ZombieTaCZPurchases {
         var gunOffer=ZombieShopRules.find(100);var ammoOffer=ZombieShopRules.find(200);
         if(!available(gunOffer)||!available(ammoOffer))throw new java.io.IOException("Missing starter kit");
         var gun=template(p,gunOffer);var ammo=template(p,ammoOffer);var api=IAmmo.getIAmmoOrNull(ammo);
-        if(gun.isEmpty()||ammo.isEmpty()||api==null||!api.isAmmoOfGun(ammo,gun)||ammo.getMaxStackSize()<1)throw new java.io.IOException("Invalid starter kit");
+        if(gun.isEmpty()||ammo.isEmpty()||api==null||!api.isAmmoOfGun(gun,ammo)||ammo.getMaxStackSize()<1)throw new java.io.IOException("Invalid starter kit");
         var out=new ArrayList<ItemStack>();out.add(gun);int remaining=60;
         while(remaining>0){var stack=ammo.copy();int n=Math.min(remaining,stack.getMaxStackSize());stack.setCount(n);out.add(stack);remaining-=n;if(out.size()>36)throw new java.io.IOException("Starter kit too large");}
         return List.copyOf(out);

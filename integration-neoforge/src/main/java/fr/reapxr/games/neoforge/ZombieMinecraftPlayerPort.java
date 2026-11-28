@@ -5,8 +5,6 @@ import fr.reapxr.games.zombies.ZombieRecovery;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import java.io.IOException;
 import java.util.*;
 
@@ -45,11 +43,9 @@ public final class ZombieMinecraftPlayerPort implements ZombieRecovery.VerifiedP
     public boolean move(UUID id,boolean shop)throws IOException{
         var p=player(id);if(p.serverLevel()!=level||!arena.owns(p,session))return false;
         var d=arena.destination(id,shop);if(d==null||d.level()!=level)return false;
-        var pos=BlockPos.containing(d.x(),d.y(),d.z());
-        var box=p.getBoundingBox().move(d.x()-p.getX(),d.y()-p.getY(),d.z()-p.getZ());
-        if(!inside(pos.below())||!inside(BlockPos.containing(box.minX,box.minY,box.minZ))||!inside(BlockPos.containing(box.maxX,box.maxY,box.maxZ))||!level.getBlockState(pos.below()).isFaceSturdy(level,pos.below(),Direction.UP)||!level.noCollision(p,box))return false;
+        var box = p.getBoundingBox().move(d.x()-p.getX(),d.y()-p.getY(),d.z()-p.getZ());
+        if (!MinecraftArenaSpawn.safe(level, bounds, p, box, d.x(), d.y(), d.z())) return false;
         MinecraftInventoryGuard.requireCleanMenu(p);MinecraftWorldPort.teleport(p,d);
         return arena.owns(p,session)&&arena.arrived(p,shop);
     }
-    private boolean inside(BlockPos p){return bounds.contains(new ArenaDefinition.Block(p.getX(),p.getY(),p.getZ()))&&level.hasChunkAt(p);}
 }

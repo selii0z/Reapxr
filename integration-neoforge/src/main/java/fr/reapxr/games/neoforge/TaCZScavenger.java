@@ -34,7 +34,7 @@ public final class TaCZScavenger {
         int reserve=0,room=0;boolean ownsGun=false;
         for(int i=0;i<36;i++){
             var stack=inv.getItem(i);original.add(stack.copy());staged.add(stack.copy());
-            var gun=IGun.getIGunOrNull(stack);if(gun!=null&&gunKey.equals(gun.getGunId(stack))&&api.isAmmoOfGun(sample,stack))ownsGun=true;
+            var gun=IGun.getIGunOrNull(stack);if(gun!=null&&gunKey.equals(gun.getGunId(stack))&&api.isAmmoOfGun(stack,sample))ownsGun=true;
             var ammo=IAmmo.getIAmmoOrNull(stack);if(ammo!=null&&ammoKey.equals(ammo.getAmmoId(stack)))reserve=Math.addExact(reserve,stack.getCount());
             if(stack.isEmpty())room+=sample.getMaxStackSize();
             else if(ItemStack.isSameItemSameComponents(stack,sample))room+=Math.max(0,stack.getMaxStackSize()-stack.getCount());

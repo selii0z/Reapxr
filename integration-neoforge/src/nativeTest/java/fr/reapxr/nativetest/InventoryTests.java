@@ -36,15 +36,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public final class InventoryTests {
     @GameTest(template = "empty")
     public static void vanillaSnapshot(GameTestHelper helper) throws IOException {
-        var level = helper.getLevel();
-        var profile = new GameProfile(UUID.randomUUID(), "ReapxrTest");
-        var client = ClientInformation.createDefault();
-        var player = new ServerPlayer(level.getServer(), level, profile, client);
-        var connection = new Connection(PacketFlow.SERVERBOUND);
-        new EmbeddedChannel(connection);
-        NetworkRegistry.configureMockConnection(connection);
-        var cookie = new CommonListenerCookie(profile, 0, client, false, ConnectionType.NEOFORGE);
-        level.getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+        var player = connectedPlayer(helper, "ReapxrTest");
         var slots = new MinecraftModSlotRegistry(Set.of(), Map.of());
         var codec = new MinecraftPlayerSnapshot(new MinecraftSurvivalState(slots));
         var inventory = player.getInventory();
@@ -76,5 +68,17 @@ public final class InventoryTests {
         helper.assertTrue(inventory.selected == 3 && inventory.getItem(3).is(Items.EMERALD)
                 && inventory.getItem(3).getCount() == 13, "Hotbar restoration failed");
         helper.succeed();
+    }
+    static ServerPlayer connectedPlayer(GameTestHelper helper, String name) {
+        var level = helper.getLevel();
+        var profile = new GameProfile(UUID.randomUUID(), name);
+        var client = ClientInformation.createDefault();
+        var player = new ServerPlayer(level.getServer(), level, profile, client);
+        var connection = new Connection(PacketFlow.SERVERBOUND);
+        new EmbeddedChannel(connection);
+        NetworkRegistry.configureMockConnection(connection);
+        var cookie = new CommonListenerCookie(profile, 0, client, false, ConnectionType.NEOFORGE);
+        level.getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+        return player;
     }
 }

@@ -38,7 +38,7 @@ public final class TaCZKitFactory {
             int remaining=capacity*2;
             while(remaining>0){
                 var ammo=AmmoItemBuilder.create().setId(ammoId).setCount(1).build();var api=IAmmo.getIAmmoOrNull(ammo);
-                if(ammo.isEmpty()||api==null||!ammoId.equals(api.getAmmoId(ammo))||!api.isAmmoOfGun(ammo,stack)||ammo.getMaxStackSize()<1)throw new IOException("Ammo creation failed "+ammoId);
+                if(ammo.isEmpty()||api==null||!ammoId.equals(api.getAmmoId(ammo))||!api.isAmmoOfGun(stack,ammo)||ammo.getMaxStackSize()<1)throw new IOException("Ammo creation failed "+ammoId);
                 int count=Math.min(remaining,ammo.getMaxStackSize());ammo.setCount(count);ammunition.add(ammo);remaining-=count;
                 if(guns.size()+ammunition.size()>36)throw new IOException("Kit too large");
             }

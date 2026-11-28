@@ -3,7 +3,6 @@ package fr.reapxr.games.neoforge;
 import fr.reapxr.games.core.ArenaDefinition;
 import fr.reapxr.games.zombies.*;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.*;
@@ -28,7 +27,6 @@ public final class ZombieMinecraftSpawns implements Port {
         if(this.points.isEmpty())throw new IllegalArgumentException("spawn points");
     }
     private boolean scoped(Identity id){return level.getServer().isSameThread()&&session.equals(id.session())&&level.dimension().location().toString().equals(id.world());}
-    private boolean inside(BlockPos p){return bounds.contains(new ArenaDefinition.Block(p.getX(),p.getY(),p.getZ()))&&level.hasChunkAt(p);}
     private static String tag(Identity id){return "reapxr.zombie."+id.session()+"."+id.token();}
     private boolean matches(Zombie z,Identity id){return z.level()==level&&z.getUUID().equals(id.entity())&&z.getTags().contains(TAG)&&z.getTags().contains(tag(id));}
     private static void attribute(Zombie z,net.minecraft.core.Holder<Attribute> key,double value){var a=z.getAttribute(key);if(a==null)throw new IllegalStateException("missing zombie attribute");a.setBaseValue(value);}
@@ -45,10 +43,8 @@ public final class ZombieMinecraftSpawns implements Port {
         boolean placed=false;
         for(int i=0;i<points.size();i++){
             var p=points.get(cursor);cursor=(cursor+1)%points.size();
-            if(!inside(p)||!inside(p.below())||!inside(p.above())||!level.getBlockState(p.below()).isFaceSturdy(level,p.below(),Direction.UP))continue;
             z.moveTo(p.getX()+.5,p.getY(),p.getZ()+.5,0,0);
-            var b=z.getBoundingBox();
-            if(!inside(BlockPos.containing(b.minX,b.minY,b.minZ))||!inside(BlockPos.containing(b.maxX,b.maxY,b.maxZ))||!level.noCollision(z))continue;
+            if (!MinecraftArenaSpawn.safe(level, bounds, z, z.getBoundingBox(), z.getX(), z.getY(), z.getZ())) continue;
             placed=true;break;
         }
         if(!placed)return false;

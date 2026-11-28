@@ -3,7 +3,6 @@ package fr.reapxr.games.neoforge;
 import fr.reapxr.games.core.ArenaDefinition.Block;
 import fr.reapxr.games.zombies.*;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.server.level.*;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
@@ -32,9 +31,8 @@ public final class ZombieMinecraftArena implements ZombieMinecraftHost.Arena {
     private void scope(UUID session)throws IOException{if(!id.equals(session)||!level.getServer().isSameThread())throw new IOException("Foreign arena/thread");}
     private boolean registered(ServerPlayer p){return p!=null&&p.getServer()==level.getServer()&&level.getServer().getPlayerList().getPlayer(p.getUUID())==p&&!p.isRemoved();}
     private boolean safe(ServerPlayer p,MinecraftWorldPort.Destination d){
-        var at=BlockPos.containing(d.x(),d.y(),d.z());var box=p.getBoundingBox().move(d.x()-p.getX(),d.y()-p.getY(),d.z()-p.getZ());
-        var lo=BlockPos.containing(box.minX,box.minY,box.minZ);var hi=BlockPos.containing(box.maxX,box.maxY,box.maxZ);
-        return plan.bounds().contains(block(at.below()))&&plan.bounds().contains(block(lo))&&plan.bounds().contains(block(hi))&&level.hasChunkAt(lo)&&level.hasChunkAt(hi)&&level.hasChunkAt(at.below())&&level.getBlockState(at.below()).isFaceSturdy(level,at.below(),Direction.UP)&&level.noCollision(p,box);
+        var target = p.getBoundingBox().move(d.x() - p.getX(), d.y() - p.getY(), d.z() - p.getZ());
+        return MinecraftArenaSpawn.safe(level, plan.bounds(), p, target, d.x(), d.y(), d.z());
     }
     private static Block block(BlockPos p){return new Block(p.getX(),p.getY(),p.getZ());}
     @Override public boolean reserve(UUID session,List<UUID> members)throws IOException{

@@ -53,4 +53,10 @@ Après le premier build, le test natif s’exécute depuis `integration-neoforge
 ./gradlew runGameTestServer -Pneo_version=21.1.249 -Ptacz_jar="$PWD/.gradle/reapxr/tacz-neoforge-1.21.1-1.2.0.jar"
 ```
 
-Le test crée un joueur sur le serveur de test, vérifie qu’une capture avec le curseur occupé est refusée, essaie une sauvegarde mal formée, puis restaure la sauvegarde valide et vérifie les données enregistrées. Le scénario couvre les emplacements vanilla avec TaCZ chargé. Les fournisseurs d’emplacements Curios et les protections des arènes restent à raccorder et à valider.
+Les scénarios natifs couvrent trois parcours avec TaCZ chargé.
+
+- Capture et restauration de l’inventaire vanilla, avec refus d’un curseur occupé et d’une sauvegarde mal formée.
+- Arène Zombies provisoire. Réservation des chunks, entrée avec le kit TaCZ, traversée de la boutique, refus des destinations immergées, première vague avec des entités Minecraft et des décès transmis au contrôleur par le test. Le scénario vérifie le score, la suppression des zombies de la session, la restauration des objets et la libération des chunks.
+- Préparation du kit Battle Royale et validation de sa réserve de munitions avec l’API TaCZ.
+
+Les scénarios construisent leurs propres ports de test. Le bootstrap de diagnostic laisse les parties désactivées. Les fournisseurs Curios et le raccordement des événements de combat au serveur restent à valider.
