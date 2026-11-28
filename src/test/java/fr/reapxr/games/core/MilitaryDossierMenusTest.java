@@ -14,7 +14,32 @@ public final class MilitaryDossierMenusTest {
     static void reject(Class<? extends Throwable> type,Attempt a)throws Exception{n++;try{a.run();}catch(Throwable e){if(type.isInstance(e))return;throw new AssertionError(e);}throw new AssertionError("Expected rejection");}
     static List<MilitaryMenus.Row> all(MilitaryMenus.Session s,MilitaryMenus.Page p)throws IOException{var rows=new ArrayList<MilitaryMenus.Row>();while(true){check(p.rows().size()<=10);rows.addAll(p.rows().stream().filter(r->!r.label().startsWith("Page ")).toList());var packet=new GamesWire.Envelope(1,new GamesWire.Menu(p));check(GamesWire.decodeResponse(GamesWire.encodeResponse(packet)).equals(packet));if(p.rows().stream().noneMatch(r->r.label().equals("Page suivante")))return rows;p=click(s,p,"Page suivante");}}
     static boolean has(List<MilitaryMenus.Row> rows,String label,String detail){return rows.stream().anyMatch(r->r.label().equals(label)&&r.detail().contains(detail));}
+    static void zombieResults()throws Exception{
+        Path dir=Files.createTempDirectory("reapxr-zombie-results");var cat=ArmoryCatalog.base();var day=LocalDate.of(2026,11,28);var clock=Clock.fixed(day.atStartOfDay(ZoneOffset.UTC).toInstant(),ZoneOffset.UTC);UUID player=UUID.randomUUID();
+        try(var store=new MilitaryProfileStore(dir)){
+            var service=new MilitaryProgressService(store,cat,l->1000,WeaponProgress::proposedCurve);var menu=new MilitaryMenus(service,cat,clock,p->true).connect(player);menu.open(RESULTS);
+            for(int i=0;i<2;i++){
+                long seq=store.allocateMatch();var id=UUID.randomUUID();boolean eligible=i==0;int waves=eligible?12:30,kills=eligible?150:500;
+                service.startZombie(player,seq,id,0,eligible,day);
+                var result=new fr.reapxr.games.zombies.ZombieRun.Result(player,0,waves,kills,1200,fr.reapxr.games.zombies.ZombieResultRules.xp(waves));
+                var report=service.finishZombie(seq,id,result,clock.instant(),day).orElseThrow();check(report.militaryXp()==(eligible?1200:0));var saved=store.read(player).orElseThrow();
+                check(service.finishZombie(seq,id,result,clock.instant(),day).orElseThrow().equals(report));check(store.read(player).orElseThrow().equals(saved));
+                var page=menu.report(seq);check(page.title().equals("Zombies — Survie terminée"));check(has(page.rows(),"Vagues terminées",Integer.toString(waves)));check(has(page.rows(),"Zombies éliminés",Integer.toString(kills)));check(has(page.rows(),"XP militaire",eligible?"1200":"0"));
+                var rows=all(menu,page);check(rows.stream().noneMatch(r->r.label().equals("Joueurs éliminés")));check(has(rows,"Progression",eligible?"Éligible":"Non éligible"));
+            }
+            var stats=store.read(player).orElseThrow().statistics();check(stats.history().size()==2);check(stats.global().militaryXp()==1200);check(stats.global().counts().get(MilitaryStatistics.Metric.ZOMBIE_KILLS)==150);
+            var profile=store.read(player).orElseThrow();var modes=Optional.of(MilitaryChallenges.Mode.ZOMBIES);
+            for(var k:List.of(MilitaryLeaderboards.Category.ZOMBIE_KILLS,MilitaryLeaderboards.Category.ZOMBIE_WAVES)){
+                long expected=k==MilitaryLeaderboards.Category.ZOMBIE_KILLS?150:12;
+                check(MilitaryDossierViews.leaderboard(List.of(profile),k,modes,Optional.empty(),100).getFirst().value()==expected);
+                check(MilitaryDossierViews.leaderboard(List.of(profile),k,Optional.empty(),Optional.empty(),100).getFirst().value()==expected);
+                reject(IllegalArgumentException.class,()->MilitaryDossierViews.leaderboard(List.of(),k,Optional.of(MilitaryChallenges.Mode.DOMINATION),Optional.empty(),100));
+            }
+            check(store.read(player).orElseThrow().equals(profile));
+        }finally{try(var files=Files.walk(dir)){for(var f:files.sorted(Comparator.reverseOrder()).toList())Files.deleteIfExists(f);}}
+    }
     public static void main(String[] args)throws Exception{
+        zombieResults();
         Path dir=Files.createTempDirectory("fo-dossier-menu");var cat=ArmoryCatalog.base();var demo=MilitaryDossierViewsTest.demo(cat);var a=demo.get(1);var b=demo.get(2);var day=LocalDate.of(2026,11,26);var clock=Clock.fixed(day.atStartOfDay(ZoneOffset.UTC).toInstant(),ZoneOffset.UTC);var edit=new AtomicBoolean(true);
         try(var store=new MilitaryProfileStore(dir)){
             store.commit(Optional.empty(),a);store.commit(Optional.empty(),b);for(int i=0;i<3;i++)store.allocateMatch();var service=new MilitaryProgressService(store,cat,l->1000,WeaponProgress::proposedCurve);var menus=new MilitaryMenus(service,cat,clock,p->edit.get());var sa=menus.connect(a.player());var sb=menus.connect(b.player());
