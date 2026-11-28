@@ -26,6 +26,7 @@ neoForge {
     runs {
         gameTestServer {
             type = 'gameTestServer'
+            sourceSet = sourceSets.nativeTest
             gameDirectory = file('run/gametest')
             systemProperty 'neoforge.enabledGameTestNamespaces', 'reapxr_native_tests'
         }
@@ -43,8 +44,19 @@ sourceSets {
     }
 }
 tasks.named('check') { dependsOn tasks.named('compileOptionalMixinsJava') }
-repositories { mavenCentral() }
-dependencies { implementation files(project.tacz_jar) }
+repositories {
+    mavenCentral()
+    exclusiveContent {
+        forRepository { maven { url = 'https://api.modrinth.com/maven' } }
+        filter { includeModule('maven.modrinth', 'curios') }
+    }
+}
+dependencies {
+    implementation files(project.tacz_jar)
+    // Curios 9.5.1 for 1.21.1. It is loaded only in the native test run by default.
+    compileOnly 'maven.modrinth:curios:yohfFbgD'
+    nativeTestRuntimeOnly 'maven.modrinth:curios:yohfFbgD'
+}
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 // Never package by default. This is NOT a playable artifact.
 tasks.named('jar') {

@@ -80,7 +80,7 @@ def check_diagnostic(path):
                     'fr/reapxr/games/zombies/ZombieRun.class', 'reapxr/guns.tsv'}
         if not required.issubset(names) or not any(n.startswith('assets/reapxr/') and n.endswith('.png') for n in names):
             raise ValueError('Incomplete diagnostic package')
-        if any(n.startswith(('com/tacz/', 'fr/pokecontracts/', 'net/minecraft/', 'net/neoforged/')) for n in names):
+        if any(n.startswith(('com/tacz/', 'fr/pokecontracts/', 'net/minecraft/', 'net/neoforged/', 'top/theillusivec4/curios/')) for n in names):
             raise ValueError('Foreign dependency bundled')
         if any(n.endswith('.mixins.json') for n in names) or info.get('mixins'):
             raise ValueError('Diagnostic package must not activate mixins')

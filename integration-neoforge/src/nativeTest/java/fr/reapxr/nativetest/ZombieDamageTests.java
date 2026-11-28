@@ -8,6 +8,7 @@ import com.tacz.guns.entity.EntityKineticBullet;
 import fr.reapxr.games.core.ArenaDefinition.Block;
 import fr.reapxr.games.core.ArenaDefinition.Bounds;
 import fr.reapxr.games.core.SurvivalSnapshotStore;
+import fr.reapxr.games.neoforge.CuriosInventoryHooks;
 import fr.reapxr.games.neoforge.MinecraftModSlotRegistry;
 import fr.reapxr.games.neoforge.MinecraftPlayerSnapshot;
 import fr.reapxr.games.neoforge.MinecraftSurvivalState;
@@ -41,6 +42,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -64,6 +68,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import top.theillusivec4.curios.api.CuriosApi;
 
 @GameTestHolder("reapxr_native_tests")
 @PrefixGameTestTemplate(false)
@@ -101,7 +106,7 @@ public final class ZombieDamageTests {
                 shop.stream().map(ZombieDamageTests::block).toList(), List.of(block(enemySpawn)));
         var world = level.dimension().location().toString();
         var players = Map.of(victim.getUUID(), victim, teammate.getUUID(), teammate);
-        var slots = new MinecraftModSlotRegistry(Set.of(), Map.of());
+        var slots = MinecraftModSlotRegistry.forInstalledMods(Set.of(), Map.of());
         var snapshots = new MinecraftPlayerSnapshot(new MinecraftSurvivalState(slots));
         var recovery = new ZombieRecovery(new SurvivalSnapshotStore(server.getWorldPath(LevelResource.ROOT)
                 .resolve("reapxr-native-tests").resolve(victim.getUUID().toString())));
@@ -153,10 +158,36 @@ public final class ZombieDamageTests {
         var date = LocalDate.now();
         var lead = victim.getUUID();
         victim.getInventory().setItem(7, new ItemStack(Items.EMERALD, 5));
+        var curios = CuriosApi.getCuriosInventory(victim).orElseThrow()
+                .getStacksHandler("reapxr_test").orElseThrow();
+        var equipment = new ItemStack(Items.DIAMOND, 2);
+        equipment.set(DataComponents.CUSTOM_NAME, Component.literal("Curio de survie"));
+        var cosmetic = new ItemStack(Items.AMETHYST_SHARD);
+        curios.getStacks().setStackInSlot(0, equipment.copy());
+        curios.getCosmeticStacks().setStackInSlot(1, cosmetic.copy());
+        curios.getRenders().set(0, false);
+        var survivalCurios = slots.capture(victim);
+        var corruptSlots = survivalCurios.copy();
+        var invalid = corruptSlots.getCompound("curios").getCompound("reapxr_test");
+        invalid.getCompound("Stacks").put("Items", new ListTag());
+        invalid.getCompound("Cosmetics").putInt("Size", 1);
         try {
+            slots.replace(victim, corruptSlots);
+            test.fail("Invalid Curios snapshot was accepted");
+        } catch (IOException expected) {
+            test.assertTrue(survivalCurios.equals(slots.capture(victim)), "Invalid snapshot altered equipped Curios");
+        }
+        var inventoryHooks = new CuriosInventoryHooks(p -> runtime.session(p.getUUID()).isEmpty());
+        bus.register(inventoryHooks);
+        try {
+            test.assertTrue(curios.getStacks().isItemValid(1, equipment), "Curios fixture tag was not loaded");
             runtime.enable();
             test.assertTrue(runtime.start(lead, List.of(lead, teammate.getUUID()), 0, now, date)
                     == ZombieServerRuntime.Start.STARTED, "Could not start arena session");
+            test.assertTrue(curios.getStacks().getStackInSlot(0).isEmpty()
+                    && curios.getCosmeticStacks().getStackInSlot(1).isEmpty(),
+                    "Survival Curios were not isolated on arena entry");
+            test.assertTrue(!curios.getStacks().isItemValid(1, equipment), "Arena accepted normal Curios equip");
             var session = runtime.session(lead).orElseThrow();
             try (var events = factory.combat.attach(bus, session::mayTarget, session::death)) {
                 factory.combat.enable();
@@ -200,6 +231,11 @@ public final class ZombieDamageTests {
                         && session.life(teammate.getUUID()).orElseThrow() == ZombieRun.Life.ELIMINATED,
                         "Last fighter died in vanilla instead of entering spectator mode");
 
+                // Verify that arena items and changed render preferences cannot leak into survival.
+                curios.getStacks().setStackInSlot(1, new ItemStack(Items.IRON_INGOT));
+                curios.getRenders().set(0, true);
+                test.assertTrue(curios.getStacks().extractItem(1, 1, false).isEmpty(),
+                        "Arena accepted normal Curios unequip");
                 test.assertTrue(runtime.abortAll(now, date), "Arena recovery failed: " + session.failure());
             }
             test.assertTrue(!tickets.blocked() && reservation.owner == null
@@ -208,9 +244,17 @@ public final class ZombieDamageTests {
                     && victim.getForcedPose() == null && !teammate.isSpectator()
                     && !recovery.pending(lead) && !recovery.pending(teammate.getUUID()),
                     "Survival state was not restored after the downed player left");
+            test.assertTrue(survivalCurios.equals(slots.capture(victim))
+                    && ItemStack.matches(curios.getStacks().getStackInSlot(0), equipment)
+                    && ItemStack.matches(curios.getCosmeticStacks().getStackInSlot(1), cosmetic)
+                    && curios.getStacks().getStackInSlot(1).isEmpty()
+                    && !curios.getRenders().get(0)
+                    && !curios.getStacks().extractItem(0, 1, true).isEmpty(),
+                    "Curios survival state or normal access was not restored");
             test.succeed();
         } finally {
             runtime.abortAll(now, date);
+            bus.unregister(inventoryHooks);
             bus.unregister(gunHooks);
             bus.unregister(damage);
             bus.unregister(guard);

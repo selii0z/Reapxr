@@ -3,10 +3,11 @@ package fr.reapxr.games.neoforge;
 import fr.reapxr.games.core.ModSlotIsolation;
 import net.minecraft.nbt.*;
 import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.fml.ModList;
 import java.io.IOException;
 import java.util.*;
 
-/** Candidate exact registry, not a Curios implementation. Required IDs must be established by a
+/** Registry for the exact set of installed inventory providers. Required IDs must be established by a
  * server-side compatibility audit. Unsupported inventories prevent admission. Providers must read
  * only their own data and must supply a lossless disk projection. No whole-player NBT replacement. */
 public final class MinecraftModSlotRegistry implements MinecraftSurvivalState.ModSlots {
@@ -22,6 +23,23 @@ public final class MinecraftModSlotRegistry implements MinecraftSurvivalState.Mo
     public MinecraftModSlotRegistry(Set<String> required,Map<String,Provider> providers)throws IOException{
         this.required=Set.copyOf(required);this.providers=Map.copyOf(providers);
         if(!this.required.equals(this.providers.keySet()))throw new IOException("Unsupported mod inventory providers");
+    }
+    /** Add the built-in provider to the inventory providers selected by the runtime. */
+    public static MinecraftModSlotRegistry forInstalledMods(Set<String> required,
+                                                            Map<String, Provider> additional) throws IOException {
+        var providers = new HashMap<>(additional);
+        var ids = new HashSet<>(required);
+        var curios = ModList.get().getModContainerById(CuriosModSlots.ID);
+        if (curios.isPresent()) {
+            if (!CuriosModSlots.VERSION.equals(curios.orElseThrow().getModInfo().getVersion().toString())) {
+                throw new IOException("Unsupported Curios version");
+            }
+            if (providers.putIfAbsent(CuriosModSlots.ID, new CuriosModSlots()) != null) {
+                throw new IOException("Duplicate Curios provider");
+            }
+            ids.add(CuriosModSlots.ID);
+        }
+        return new MinecraftModSlotRegistry(ids, providers);
     }
     private ModSlotIsolation<CompoundTag> bound(ServerPlayer p)throws IOException{
         if(p.getServer()==null||!p.getServer().isSameThread())throw new IOException("Not server thread");

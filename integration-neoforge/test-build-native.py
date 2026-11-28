@@ -42,7 +42,7 @@ class BuildTest(unittest.TestCase):
         d=self.diagnostic();d['META-INF/MANIFEST.MF']='Manifest-Version: 1.0\n';self.archive(d)
         with self.assertRaises(ValueError): b.check_diagnostic(self.path)
     def test_diagnostic_foreign_dependencies(self):
-        for n in ['com/tacz/Foo.class','fr/pokecontracts/Foo.class','net/minecraft/Foo.class','net/neoforged/Foo.class']:
+        for n in ['com/tacz/Foo.class','fr/pokecontracts/Foo.class','net/minecraft/Foo.class','net/neoforged/Foo.class','top/theillusivec4/curios/Foo.class']:
             d=self.diagnostic();d[n]='fixture';self.archive(d)
             with self.subTest(n=n),self.assertRaises(ValueError): b.check_diagnostic(self.path)
     def test_diagnostic_mixins(self):
