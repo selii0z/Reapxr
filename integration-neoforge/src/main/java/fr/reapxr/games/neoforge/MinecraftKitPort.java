@@ -13,11 +13,13 @@ public final class MinecraftKitPort implements PhysicalKitInstaller.Port<List<It
     @FunctionalInterface public interface Authority {boolean allowed(UUID session,ServerPlayer player)throws IOException;}
     private final MinecraftServer server;private final Authority authority;
     public MinecraftKitPort(MinecraftServer server,Authority authority){this.server=Objects.requireNonNull(server);this.authority=Objects.requireNonNull(authority);}
-    private ServerPlayer require(UUID id)throws IOException{var p=server.getPlayerList().getPlayer(id);if(p==null)throw new IOException("Player offline");return p;}
+    private ServerPlayer require(UUID id)throws IOException{var p=server.getPlayerList().getPlayer(id);if(!server.isSameThread()||p==null||p.isRemoved()||!p.isAlive())throw new IOException("Player unavailable or foreign thread");return p;}
     public boolean authorized(UUID session,UUID player)throws IOException{return authority.allowed(session,require(player));}
     public List<ItemStack> stage(MatchLoadouts.Kit kit)throws IOException{return TaCZKitFactory.stage(kit,server.registryAccess());}
     public void replace(UUID player,List<ItemStack> staged)throws IOException{
-        var p=require(player);p.closeContainer();var inv=p.getInventory();inv.clearContent();
+        var p=require(player);MinecraftInventoryGuard.requireCleanMenu(p);
+        if(staged==null||staged.isEmpty()||staged.size()>36||staged.stream().anyMatch(s->s==null||s.isEmpty()||s.getCount()>s.getMaxStackSize()))throw new IOException("Invalid staged kit");
+        var inv=p.getInventory();inv.clearContent();
         for(int i=0;i<staged.size();i++)inv.setItem(i,staged.get(i).copy());
         inv.selected=0;inv.setChanged();p.inventoryMenu.broadcastChanges();
     }
