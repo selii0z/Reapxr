@@ -135,3 +135,5 @@ Le serveur BR expérimental active une descente dirigée par le serveur de cinq 
 ### Format Battle Royale 60
 
 Le format rapide BR est désormais 60 combattants, escouades de quatre par défaut (15 équipes). Le modèle et la validation du lobby acceptent 16/32/60/64/100 ; les anciens formats sont conservés pour compatibilité et essais. La durée de phase du gaz en 60 utilise provisoirement le rythme 64 (150 s attente + 150 s fermeture). Le serveur dédié expérimental utilise 60 combattants par défaut, paramètres système `reapxr.pvp.fighters` et `reapxr.pvp.squad`. Le test natif lance 59 bots et un humain, contrôle les effectifs et équipements puis la récupération. Cela ne constitue pas un benchmark de 60 clients réseau ni une validation des performances AllTheMons.
+
+Le gestionnaire de montage des arènes utilise aussi `RoyaleFormats` afin que le format 60 validé par le lobby ne soit pas rejeté au montage. Le prototype de descente inclut une approche horizontale de quatre blocs, préservant l'espacement des points d'arrivée et revenant exactement aux coordonnées du manifeste. Toujours limité à la carte technique et sans parachute visible.

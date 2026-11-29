@@ -239,14 +239,14 @@ public final class RoyaleLifecycleTests {
                 test.assertTrue(!snapshots.hasPending(id)&&!snapshots.hasPending(partnerId)&&partner.getInventory().getItem(6).is(Items.DIAMOND),"Two-player survival recovery failed");
                 port.enableAerialTrial();
                 var fourth=controller.launch(plan);
-                var ground=player.getY();
+                var ground=player.getY();var landingX=player.getX();
                 controller.tick();
-                test.assertTrue(player.getY()==ground+5&&controller.active().orElseThrow().phase()==GameCoordinator.Phase.INTRO,"Descent did not start");
+                test.assertTrue(player.getY()==ground+5&&Math.abs(player.getX()-(landingX-4))<.01&&controller.active().orElseThrow().phase()==GameCoordinator.Phase.INTRO,"Descent did not start");
                 test.assertTrue(!controller.shot(id,dimension,"tacz:glock_17"),"Combat during descent");
                 for(var fighter:roster)if(fighter.bot())
                     test.assertTrue(level.getEntity(fighter.id()) instanceof MilitaryBotEntity mob&&!mob.militaryActive()&&mob.getY()==ground+5,"Bot descent missing");
                 for(int i=0;i<30;i++)controller.tick();
-                test.assertTrue(Math.abs(player.getY()-ground)<.01&&controller.active().orElseThrow().phase()==GameCoordinator.Phase.INTRO,"Descent landing failed");
+                test.assertTrue(Math.abs(player.getY()-ground)<.01&&Math.abs(player.getX()-landingX)<.01&&controller.active().orElseThrow().phase()==GameCoordinator.Phase.INTRO,"Descent landing failed");
                 controller.tick();
                 test.assertTrue(controller.active().orElseThrow().phase()==GameCoordinator.Phase.RUNNING,"Combat not activated after landing");
                 controller.recover();

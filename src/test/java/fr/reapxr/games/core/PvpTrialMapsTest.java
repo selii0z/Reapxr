@@ -76,7 +76,7 @@ public final class PvpTrialMapsTest {
                 check(controller.active().orElseThrow().phase()==GameCoordinator.Phase.RUNNING);
                 check(controller.physicalRoster(session).size()==view.draft().settings().fighters());
                 check(controller.hud(p).isPresent());check(controller.hud(UUID.randomUUID()).isEmpty());
-                if(variant==BR){check(port.br.size()==32);check(port.scores.isEmpty());}
+                if(variant==BR){check(port.br.size()==60);check(port.scores.isEmpty());}
                 else {check(port.scores.size()==view.draft().settings().fighters());check(port.br.isEmpty());}
                 controller.recover();check(controller.available());check(port.inside.isEmpty());check(snapshots.pending().isEmpty());check(loader.mounted.isEmpty());check(maps.idle());
                 check(controller.hud(p).isEmpty());

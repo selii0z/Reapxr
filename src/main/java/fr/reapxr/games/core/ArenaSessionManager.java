@@ -40,7 +40,7 @@ public final class ArenaSessionManager {
     public Active prepare(GameCoordinator.Session session,MapRotation.Variant variant,int fighters,Set<String> featured,RandomGenerator random,String mapId)throws IOException{
         if(active!=null||preparing!=null)throw new IllegalStateException("Arena reserved");
         if(session.phase()!=GameCoordinator.Phase.PREPARING||fighters<session.players().size()||!compatible(session.mode(),variant))throw new IllegalArgumentException("Session settings incompatible");
-        if(variant==MapRotation.Variant.BR&&!Set.of(16,32,64,100).contains(fighters))throw new IllegalArgumentException("Unsupported BR format");
+        if(variant==MapRotation.Variant.BR&&!RoyaleFormats.supports(fighters))throw new IllegalArgumentException("Unsupported BR format");
         if((variant==MapRotation.Variant.TEAM||variant==MapRotation.Variant.DOMINATION||variant==MapRotation.Variant.GRANDE_DOMINATION)&&fighters%2!=0)throw new IllegalArgumentException("Team format requires even roster");
         GamesLobby.validateMapId(mapId);
         var available=catalog();
