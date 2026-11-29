@@ -5,6 +5,7 @@ import java.io.IOException;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -14,14 +15,22 @@ public final class PvpTrialTerrainTests {
     @GameTest(template = "empty", timeoutTicks = 200)
     public static void dedicatedTrialTerrain(GameTestHelper helper) throws IOException {
         var maps=PvpTrialMaps.definitions();
-        var level=helper.getLevel().getServer().getLevel(PvpTrialTerrain.DIMENSION);
-        helper.assertTrue(level!=null && level!=helper.getLevel(),"Missing dedicated PvP dimension");
+        var level=helper.getLevel().getServer().getLevel(Level.NETHER);
+        helper.assertTrue(level!=null && level!=helper.getLevel(),"Missing disposable GameTest Nether");
         try {
             PvpTrialTerrain.prepare(helper.getLevel(),maps.getFirst());
             helper.fail("Accepted a non-trial dimension");
         } catch (IOException expected) {}
+        try {
+            PvpTrialTerrain.prepare(level,maps.getFirst());
+            helper.fail("Dedicated terrain API accepted the GameTest Nether");
+        } catch (IOException expected) {}
+        try {
+            PvpTrialTerrain.prepareGameTest(helper.getLevel(),maps.getFirst());
+            helper.fail("GameTest terrain API accepted the overworld");
+        } catch(IOException expected) {}
         for (var map:maps) {
-            PvpTrialTerrain.prepare(level,map);
+            PvpTrialTerrain.prepareGameTest(level,map);
             for (var spawn:map.spawns()) {
                 var p=PvpTrialTerrain.pos(spawn);
                 helper.assertTrue(level.getBlockState(p).isAir()&&level.getBlockState(p.above()).isAir()
@@ -35,11 +44,11 @@ public final class PvpTrialTerrainTests {
             var damaged=PvpTrialTerrain.pos(map.bounds().min());
             level.setBlock(damaged,Blocks.AIR.defaultBlockState(),2);
             try {
-                PvpTrialTerrain.verify(level,map);
+                PvpTrialTerrain.verifyGameTest(level,map);
                 helper.fail("Accepted damaged terrain");
             } catch (IOException expected) {}
-            PvpTrialTerrain.prepare(level,map);
-            PvpTrialTerrain.verify(level,map);
+            PvpTrialTerrain.prepareGameTest(level,map);
+            PvpTrialTerrain.verifyGameTest(level,map);
         }
         helper.succeed();
     }

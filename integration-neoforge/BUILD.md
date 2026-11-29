@@ -99,3 +99,7 @@ Après la compilation native, depuis `integration-neoforge` :
 ```
 
 Cette instance utilise un monde de test distinct (`run/deathmatch-trial`) et des profils séparés. Connecter un client de développement doté de TaCZ 1.2.0 et Curios 9.5.1. En tant qu'opérateur, conserver quelques objets de survie puis lancer `/reapxr_pvp_trial start`. Le scénario prévu est un duel individuel contre un bot, avec trois secondes d'introduction. Utiliser `/reapxr_pvp_trial stop` pour interrompre et vérifier la restitution exacte des objets, la position et le mode de jeu. Vérifier également l'absence de bot résiduel. Ce parcours n'a pas encore été exécuté. Le JAR de production reste désactivé ; les tests automatisés ne remplacent pas une validation réelle sur AllTheMons.
+
+### Particularité du serveur GameTest
+
+Le serveur GameTest vanilla ne charge que les trois dimensions vanilla. Le test de matérialisation utilise donc exclusivement le Nether jetable du processus GameTest (sans joueur). Cette voie est inaccessible sur un serveur dédié normal. Le scénario dédié Match à mort exige toujours la dimension `reapxr_native_tests:pvp_trial`, et vérifie son terrain au démarrage avant d'autoriser une partie. Les deux parcours restent distincts.

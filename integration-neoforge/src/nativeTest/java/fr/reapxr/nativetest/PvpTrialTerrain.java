@@ -9,6 +9,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.gametest.framework.GameTestServer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -20,9 +21,21 @@ final class PvpTrialTerrain {
     private PvpTrialTerrain() {}
 
     static void prepare(ServerLevel level, ArenaDefinition map) throws IOException {
-        // Check the real dimension and registered level before even requesting chunks.
-        if (!level.getServer().isSameThread() || !DIMENSION.equals(level.dimension())
-                || level.getServer().getLevel(DIMENSION) != level || !level.players().isEmpty())
+        prepare(level,map,DIMENSION);
+    }
+    // Vanilla GameTestServer constructs only the three vanilla dimensions. The
+    // isolated test runner may use its disposable Nether, never a normal server.
+    static void prepareGameTest(ServerLevel level,ArenaDefinition map)throws IOException {
+        requireGameTest(level);
+        prepare(level,map,Level.NETHER);
+    }
+    private static void requireGameTest(ServerLevel level)throws IOException {
+        if(!(level.getServer() instanceof GameTestServer)||!Level.NETHER.equals(level.dimension()))
+            throw new IOException("Not a disposable GameTest Nether");
+    }
+    private static void prepare(ServerLevel level,ArenaDefinition map,ResourceKey<Level> expectedDimension)throws IOException {
+        if (!level.getServer().isSameThread() || !expectedDimension.equals(level.dimension())
+                || level.getServer().getLevel(expectedDimension) != level || !level.players().isEmpty())
             throw new IOException("Not an empty dedicated PvP test dimension");
         var layout = new PvpTrialLayout(map); // only exact built-in trial definitions
         var bounds = map.bounds();
@@ -44,11 +57,18 @@ final class PvpTrialTerrain {
                     if (!level.getBlockState(block).equals(expected))
                         throw new IOException("Trial terrain write refused at " + p);
                 }
-        verify(level,map);
+        verify(level,map,expectedDimension);
     }
     static void verify(ServerLevel level, ArenaDefinition map) throws IOException {
-        if (!level.getServer().isSameThread() || !DIMENSION.equals(level.dimension())
-                || level.getServer().getLevel(DIMENSION)!=level)
+        verify(level,map,DIMENSION);
+    }
+    static void verifyGameTest(ServerLevel level,ArenaDefinition map)throws IOException {
+        requireGameTest(level);
+        verify(level,map,Level.NETHER);
+    }
+    private static void verify(ServerLevel level,ArenaDefinition map,ResourceKey<Level> expectedDimension)throws IOException {
+        if (!level.getServer().isSameThread() || !expectedDimension.equals(level.dimension())
+                || level.getServer().getLevel(expectedDimension)!=level)
             throw new IOException("Foreign trial dimension");
         var layout=new PvpTrialLayout(map);
         var min=map.bounds().min();var max=map.bounds().max();

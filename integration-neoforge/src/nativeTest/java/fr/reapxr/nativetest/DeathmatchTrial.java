@@ -72,7 +72,13 @@ final class DeathmatchTrial {
             bus.register(new CuriosInventoryHooks());
             var combat=new MinecraftTrialCombatBinding(server,controller,clock);
             new TaCZNativeHooks(candidate->candidate==server?combat:null).register(bus);
-            controller.recoverBoot();ready=true;
+            controller.recoverBoot();
+            // The dedicated run must validate its actual custom dimension; the
+            // GameTest Nether fallback is deliberately inaccessible here.
+            PvpTrialTerrain.prepare(level,map);
+            PvpTrialTerrain.verify(level,map);
+            ready=true;
+            LOG.log(System.Logger.Level.INFO,"Deathmatch trial terrain verified; ready for /reapxr_pvp_trial start");
         }catch(IOException|RuntimeException e){LOG.log(System.Logger.Level.ERROR,"Deathmatch trial boot failed",e);}
     }
     private final class Services implements MinecraftDeathmatchTrialPort.Services {
