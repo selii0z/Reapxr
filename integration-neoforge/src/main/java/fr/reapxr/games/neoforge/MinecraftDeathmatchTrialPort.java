@@ -27,6 +27,7 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
     private MinecraftSessionProjection projection;
     private UUID id;
     private ArenaDefinition.Bounds bounds;
+    private MinecraftTrialRespawns respawns;
     private Map<String,ArenaDefinition.Block> candidates=Map.of();
 
     public MinecraftDeathmatchTrialPort(ServerLevel level,ArenaSessionManager maps,
@@ -53,6 +54,7 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
         var next=new LinkedHashMap<String,ArenaDefinition.Block>();
         for(int i=0;i<map.spawns().size();i++)next.put("spawn_"+i,map.spawns().get(i));
         candidates=Map.copyOf(next);
+        respawns=new MinecraftTrialRespawns(level,map,plan,this::entity);
     }
     @Override public void prepare(GameCoordinator.Session s)throws IOException{scope(s.id());world.prepare(s);}
     @Override public void enter(UUID player,UUID requested)throws IOException{scope(requested);world.enter(player,requested);}
@@ -62,7 +64,7 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
     @Override public void quiesce(UUID requested)throws IOException{if(id!=null){scope(requested);world.quiesce(requested);}}
     @Override public void cleanup(UUID requested)throws IOException{
         if(id==null)return;scope(requested);world.cleanup(requested);
-        projection=null;candidates=Map.of();bounds=null;id=null;
+        projection=null;candidates=Map.of();bounds=null;respawns=null;id=null;
     }
     @Override public void cleanupOrphans()throws IOException{world.cleanupOrphans();}
     @Override public Map<UUID,GasZone.Position> royaleSpawns(UUID requested,GamesLobby.Plan plan,ArenaDefinition map)throws IOException{
@@ -127,15 +129,21 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
         for(var e:candidates.entrySet()){
             var c=services.candidate(requested,fighter,e.getKey(),e.getValue());
             if(c==null||!e.getKey().equals(c.id()))throw new IOException("Foreign spawn candidate");
-            out.add(c);
+            out.add(merge(c,respawns.candidate(fighter,e.getKey(),e.getValue())));
         }
         return List.copyOf(out);
+    }
+    private static SafeSpawnSelector.Candidate merge(SafeSpawnSelector.Candidate a,SafeSpawnSelector.Candidate b){
+        return new SafeSpawnSelector.Candidate(a.id(),Math.min(a.nearestEnemyDistance(),b.nearestEnemyDistance()),
+                a.enemyLineOfSight()||b.enemyLineOfSight(),a.safeGeometry()&&b.safeGeometry(),a.occupied()||b.occupied());
     }
     @Override public boolean placeRespawn(UUID requested,UUID fighter,String candidate)throws IOException{
         scope(requested);var spawn=candidates.get(candidate);
         if(!running()||spawn==null)return false;
         var c=services.candidate(requested,fighter,candidate,spawn);
-        if(c==null||!candidate.equals(c.id())||!c.safeGeometry()||c.occupied()||c.enemyLineOfSight()||c.nearestEnemyDistance()<8)return false;
+        if(c==null||!candidate.equals(c.id()))return false;
+        c=merge(c,respawns.candidate(fighter,candidate,spawn));
+        if(!c.safeGeometry()||c.occupied()||c.enemyLineOfSight()||c.nearestEnemyDistance()<8)return false;
         var member=controller().physicalRoster(requested).stream().filter(m->m.fighter().equals(fighter)).findFirst().orElse(null);
         if(member==null||member.active())return false;
         if(member.kind()==PhysicalMatchFrame.Kind.PLAYER)return projection.placeHumanRespawn(requested,fighter,spawn);
