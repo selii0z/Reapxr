@@ -20,6 +20,12 @@ public final class BotEntityBridge<E> implements BotMatchRuntime.Port {
         void stop(E entity);
         /** Freeze navigation and weapon activity before cleanup; retry-safe. */
         default void deactivate(E entity)throws IOException {stop(entity);}
+        /** Freeze a tracked handle during recovery; a native adapter may confirm an already
+         * removed owned entity, but must never accept a foreign replacement. */
+        default void freezeOwned(E entity,UUID session,UUID id)throws IOException {
+            if(!valid(entity,session,id))throw new IOException("Lost or foreign bot "+id);
+            deactivate(entity);
+        }
         void fire(E entity,UUID target,double error)throws IOException;
         void reload(E entity)throws IOException;
         boolean interact(E entity,String site)throws IOException;
@@ -127,7 +133,7 @@ public final class BotEntityBridge<E> implements BotMatchRuntime.Port {
     }
     @Override public void idleBot(UUID s,UUID id) throws IOException {suspend(s,id);}
     public void suspend(UUID s,UUID id)throws IOException{require(s);observed.remove(id);E e=checked(id);if(e!=null)world.stop(e);}
-    public void freeze(UUID s)throws IOException{require(s);running=false;observed.clear();IOException failure=null;for(UUID id:entities.keySet()){try{world.deactivate(checked(id));}catch(IOException ex){if(failure==null)failure=ex;else failure.addSuppressed(ex);}}if(failure!=null)throw failure;}
+    public void freeze(UUID s)throws IOException{require(s);running=false;observed.clear();IOException failure=null;for(UUID id:entities.keySet()){try{world.freezeOwned(entities.get(id),s,id);}catch(IOException ex){if(failure==null)failure=ex;else failure.addSuppressed(ex);}}if(failure!=null)throw failure;}
     /** Idempotent retry: retain only handles whose removal was not confirmed. */
     public void cleanup(UUID s)throws IOException{
         thread();if(session==null)return;require(s);running=false;observed.clear();IOException failure=null;

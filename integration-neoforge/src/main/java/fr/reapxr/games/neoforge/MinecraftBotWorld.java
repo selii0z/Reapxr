@@ -45,8 +45,27 @@ public final class MinecraftBotWorld implements BotEntityBridge.World<Pathfinder
         return bot;
     }
     @Override public boolean valid(PathfinderMob e,UUID session,UUID id){return e.level()==level&&!e.isRemoved()&&id.equals(e.getUUID())&&e.getTags().contains(TAG)&&e.getTags().contains(tag(session))&&level.getEntity(id)==e;}
+    private void requireOwned(PathfinderMob e,UUID session,UUID id)throws IOException{
+        var registered=level.getEntity(id);
+        if(!(e instanceof MilitaryBotEntity)||!id.equals(e.getUUID())||!e.getTags().contains(TAG)
+                ||!e.getTags().contains(tag(session))||e.level()!=level
+                ||(registered!=null&&registered!=e))
+            throw new IOException("Foreign bot handle: "+id);
+    }
+    @Override public void freezeOwned(PathfinderMob e,UUID session,UUID id)throws IOException{
+        requireOwned(e,session,id);
+        if(e.isRemoved())return; // verified owned handle, no active entity to freeze
+        if(level.getEntity(id)!=e){
+            // A no-save avatar can be unloaded. Revoke its retained handle before
+            // restoring players; it cannot be reintroduced by a later chunk load.
+            e.discard();
+            if(!e.isRemoved())throw new IOException("Detached bot removal failed: "+id);
+            return;
+        }
+        deactivate(e);
+    }
     @Override public void remove(PathfinderMob e,UUID session,UUID id)throws IOException{
-        if(!id.equals(e.getUUID())||!e.getTags().contains(TAG)||!e.getTags().contains(tag(session))||e.level()!=level)throw new IOException("Foreign bot removal refused");
+        requireOwned(e,session,id);
         if(!e.isRemoved()){if(e instanceof MilitaryBotEntity bot){bot.militaryActive(false);TaCZBotWeapons.suspend(bot);}e.getNavigation().stop();e.discard();}if(!e.isRemoved())throw new IOException("Bot removal not confirmed");
     }
     @Override public Optional<BotMatchRuntime.Senses> observe(PathfinderMob e,long tick)throws IOException{var sensed=binding.senses(e,tick);if(sensed.isEmpty())return sensed;var s=sensed.get();var a=TaCZBotWeapons.ammo((MilitaryBotEntity)e);return Optional.of(new BotMatchRuntime.Senses(s.position(),a.magazine(),a.reserve(),s.busy()||a.busy(),s.recentlyHit(),s.enemies(),s.allies(),s.sites()));}

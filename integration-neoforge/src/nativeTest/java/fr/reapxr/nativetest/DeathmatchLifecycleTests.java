@@ -57,8 +57,10 @@ public final class DeathmatchLifecycleTests {
             var rules=new ArenaMatch.Rules(ArenaMatch.Variant.INDIVIDUAL,1,1200,100,false,100);
             var settings=new GamesLobby.Settings(MapRotation.Variant.INDIVIDUAL,GamesLobby.Preset.CUSTOM,2,0,
                     BotDifficulty.NORMAL,true,rules,Set.of(),false,false,false);
+            String stage="before launch";
             try{
                 for(int round=0;round<2;round++){
+                    stage="round "+round+" launch";
                     var botId=UUID.randomUUID();
                     var plan=new GamesLobby.Plan(settings,Set.of(id),List.of(new ArenaMatch.Fighter(id,null,false),
                         new ArenaMatch.Fighter(botId,null,true)),List.of(),false,map.id());
@@ -68,22 +70,25 @@ public final class DeathmatchLifecycleTests {
                     test.assertTrue(level.getEntity(botId) instanceof MilitaryBotEntity,"Missing registered bot");
                     var bot=(MilitaryBotEntity)level.getEntity(botId);
                     test.assertTrue(!bot.militaryActive(),"Bot active during introduction");
-                    if(round==0)controller.recover();
+                    stage="round "+round+" introduction";
+                    if(round==0){stage="abort introduction";controller.recover();}
                     else{
-                        controller.tick();controller.tick();
+                        stage="start running";controller.tick();controller.tick();
                         test.assertTrue(controller.active().orElseThrow().phase()==GameCoordinator.Phase.RUNNING,"Match not running");
                         test.assertTrue(bot.militaryActive()&&port.alive(botId)&&port.alive(id),"Physical roster unavailable");
                         var stack=player.getMainHandItem();var gun=IGun.getIGunOrNull(stack);
                         test.assertTrue(gun!=null&&IGun.getIGunOrNull(bot.getMainHandItem())!=null,"Missing TaCZ kits");
                         var gunId=gun.getGunId(stack).toString();
-                        controller.tick(); // native frame, bot perception and life projection
-                        var projectile=UUID.randomUUID();
+                        stage="first running tick";controller.tick(); // native frame, bot perception and life projection
+                        stage="first hit";var projectile=UUID.randomUUID();
                         test.assertTrue(controller.hit(projectile,id,dimension,botId,dimension,gunId,20,false,1)==20,"Model damage rejected");
                         test.assertTrue(Math.abs(bot.getHealth()-16)<.1,"Bot health projection mismatch");
                         test.assertTrue(controller.hit(projectile,id,dimension,botId,dimension,gunId,20,false,1)==0,"Duplicate hit applied");
+                        stage="elimination";
                         test.assertTrue(controller.hit(UUID.randomUUID(),id,dimension,botId,dimension,gunId,100,false,2)>0,"Elimination rejected");
-                        controller.tick(); // normal score-limit completion
+                        stage="normal score-limit completion";controller.tick(); // normal score-limit completion
                     }
+                    stage="round "+round+" restored state";
                     test.assertTrue(controller.active().isEmpty()&&controller.available()&&maps.idle(),"Session not released");
                     test.assertTrue(player.serverLevel()==origin&&player.position().distanceToSqr(position)<.01
                             &&player.gameMode.getGameModeForPlayer()==mode,"Survival position/mode not restored");
@@ -91,7 +96,13 @@ public final class DeathmatchLifecycleTests {
                             &&player.getInventory().getItem(7).getCount()==13&&!snapshots.hasPending(id),"Survival inventory not restored");
                     test.assertTrue(bot.isRemoved()&&level.getEntity(botId)==null,"Residual military bot");
                 }
-            }finally{if(controller.active().isPresent())controller.recover();}
+            }catch(IOException|RuntimeException|AssertionError failure){
+                var diagnostic=new IOException("Deathmatch lifecycle failed at "+stage+": "+failure,failure);
+                if(controller.active().isPresent())try{controller.recover();}
+                catch(IOException|RuntimeException recovery){diagnostic.addSuppressed(recovery);}
+                diagnostic.printStackTrace();
+                throw diagnostic;
+            }
         }
         test.succeed();
     }
