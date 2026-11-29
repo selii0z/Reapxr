@@ -40,12 +40,22 @@ public final class PvpTrialLayoutTest {
                     var p=plan(v,count,squad);var a=layout.assign(p);
                     check(a.size()==count);check(new HashSet<>(a.values()).size()==count);check(a.equals(layout.assign(p)));
                     check(a.values().stream().allMatch(map.spawns()::contains));
+                    check(a.equals(layout.assign(new GamesLobby.Plan(p.settings(),p.humans(),p.arena(),p.royale(),false,map.id()))));
+                    rejects(()->layout.assign(new GamesLobby.Plan(p.settings(),p.humans(),p.arena(),p.royale(),false,"wrong-map")));
                     if(p.settings().teamMatch()){
                         int blue=p.arena().stream().filter(f->f.side()==ArenaMatch.Side.BLUE).mapToInt(f->a.get(f.id()).x()).max().orElseThrow();
                         int red=p.arena().stream().filter(f->f.side()==ArenaMatch.Side.RED).mapToInt(f->a.get(f.id()).x()).min().orElseThrow();check(blue<red);
                     }
                     rejects(()->layout.assign(new GamesLobby.Plan(p.settings(),Set.of(UUID.randomUUID()),p.arena(),p.royale(),false)));
                 }
+            }
+            if(map.variants().contains(TEAM)) {
+                var p=plan(TEAM,64,0);
+                var unbalanced=p.arena().stream().map(f->new ArenaMatch.Fighter(f.id(),ArenaMatch.Side.BLUE,f.bot())).toList();
+                rejects(()->layout.assign(new GamesLobby.Plan(p.settings(),p.humans(),unbalanced,List.of(),false)));
+                var solo=plan(INDIVIDUAL,12,0);
+                var tagged=solo.arena().stream().map(f->new ArenaMatch.Fighter(f.id(),ArenaMatch.Side.RED,f.bot())).toList();
+                rejects(()->layout.assign(new GamesLobby.Plan(solo.settings(),solo.humans(),tagged,List.of(),false)));
             }
             var other=map.variants().contains(BR)?TEAM:BR;
             rejects(()->layout.assign(plan(other,other==BR?16:12,other==BR?4:0)));

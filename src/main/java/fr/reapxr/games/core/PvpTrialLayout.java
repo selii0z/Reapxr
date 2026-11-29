@@ -38,16 +38,19 @@ public final class PvpTrialLayout {
     }
     /** All positions are chosen server-side from the authenticated lobby plan. */
     public Map<UUID,Block> assign(GamesLobby.Plan plan) {
+        Objects.requireNonNull(plan);
         var settings=plan.settings(); int count=settings.fighters();
+        if (plan.mapId()!=null&&!map.id().equals(plan.mapId())) throw new IllegalArgumentException("Wrong selected trial map");
         if (!map.variants().contains(settings.variant())||count<map.min()||count>map.max()) throw new IllegalArgumentException("Incompatible trial map");
         var result=new LinkedHashMap<UUID,Block>(); var humans=new HashSet<UUID>();
         var slots=new ArrayList<>(map.spawns());
         if (settings.variant()==MapRotation.Variant.BR) {
             if (!plan.arena().isEmpty()||plan.royale().size()!=count) throw new IllegalArgumentException("Invalid BR roster");
+            if (settings.squadSize()<1||settings.squadSize()>4) throw new IllegalArgumentException("Invalid squad size");
             var squads=new TreeMap<Integer,List<RoyaleMatch.Fighter>>();
             for (var f:plan.royale()) {squads.computeIfAbsent(f.team(),k->new ArrayList<>()).add(f);if(!f.bot())humans.add(f.id());}
+            if (squads.values().stream().anyMatch(squad->squad.size()>settings.squadSize())) throw new IllegalArgumentException("Squad capacity");
             for (var squad:squads.values()) {
-                if (squad.size()>settings.squadSize()) throw new IllegalArgumentException("Squad capacity");
                 squad.sort(Comparator.comparing(RoyaleMatch.Fighter::id));
                 var anchor=slots.getFirst();
                 slots.sort(Comparator.comparingLong(p->distance(p,anchor)));
@@ -55,6 +58,12 @@ public final class PvpTrialLayout {
             }
         } else {
             if (!plan.royale().isEmpty()||plan.arena().size()!=count) throw new IllegalArgumentException("Invalid PvP roster");
+            if (settings.squadSize()!=0) throw new IllegalArgumentException("Invalid arena squad size");
+            if (settings.teamMatch()) {
+                long blues=plan.arena().stream().filter(f->f.side()==ArenaMatch.Side.BLUE).count();
+                long reds=plan.arena().stream().filter(f->f.side()==ArenaMatch.Side.RED).count();
+                if (count%2!=0||blues!=count/2||reds!=count/2) throw new IllegalArgumentException("Unbalanced teams");
+            } else if (plan.arena().stream().anyMatch(f->f.side()!=null)) throw new IllegalArgumentException("Unexpected team");
             slots.sort(Comparator.comparingInt(Block::x).thenComparingInt(Block::z));
             int blue=0,red=0;
             for(var f:plan.arena()) {
