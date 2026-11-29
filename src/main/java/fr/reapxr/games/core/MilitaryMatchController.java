@@ -490,5 +490,8 @@ public final class MilitaryMatchController implements GamesLobby.Launcher {
         port.cleanup(id);maps.cleanup(id);
     }
     public void recover()throws IOException{thread();if(run==null){faulty=false;return;}try{var s=lifecycle.active();if(s.isPresent()){if(maps.active().isPresent())maps.freeze(s.get().id());lifecycle.abort(s.get().id());}run=null;faulty=false;}catch(IOException|RuntimeException e){faulty=true;throw e;}}
+    /** Native event adapters must stop routing combat on failure, even if the
+     * exception occurred before entering the model. Recovery runs outside the event. */
+    public void requestRecovery(){thread();if(run!=null)faulty=true;}
     public boolean faulty(){thread();return faulty;}
 }
