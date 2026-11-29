@@ -35,7 +35,10 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public final class InventoryTests {
     public InventoryTests() {
-        if (Boolean.getBoolean("reapxr.zombies.trial")) new ZombieTrial().register();
+        boolean zombie=Boolean.getBoolean("reapxr.zombies.trial"),pvp=Boolean.getBoolean("reapxr.pvp.trial");
+        if(zombie&&pvp)throw new IllegalStateException("Select only one native trial");
+        if(zombie)new ZombieTrial().register();
+        if(pvp)new DeathmatchTrial().register();
     }
 
     @GameTest(template = "empty")

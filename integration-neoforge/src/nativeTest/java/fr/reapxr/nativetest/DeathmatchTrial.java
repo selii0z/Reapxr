@@ -1,0 +1,164 @@
+package fr.reapxr.nativetest;
+
+import fr.reapxr.games.core.*;
+import fr.reapxr.games.neoforge.*;
+import com.tacz.guns.api.item.IGun;
+import com.tacz.guns.api.entity.IGunOperator;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.storage.LevelResource;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import java.io.IOException;
+import java.time.Clock;
+import java.util.*;
+
+/** Explicit native-test run only. Real player commands, one controller, fixed generated
+ * terrain, isolated profiles. No production gameplay activation or AllTheMons claim. */
+final class DeathmatchTrial {
+    private MilitaryMatchController controller;
+    private MilitaryProfileStore store;
+    private MinecraftDeathmatchTrialPort port;
+    private ServerLevel level;
+    private ArenaDefinition map;
+    private boolean ready;
+    private final Clock clock=Clock.systemUTC();
+    private static final System.Logger LOG=System.getLogger("REAPXR/DeathmatchTrial");
+
+    void register(){
+        var bus=NeoForge.EVENT_BUS;
+        bus.addListener(EventPriority.HIGH,this::start);
+        bus.addListener(this::commands);bus.addListener(this::tick);
+        bus.addListener(this::login);bus.addListener(this::logout);
+        bus.addListener(this::stopping);bus.addListener(this::stopped);
+        bus.addListener(this::join);
+    }
+    private void start(ServerStartedEvent event){
+        try {
+            var server=event.getServer();
+            level=Objects.requireNonNull(server.getLevel(PvpTrialTerrain.DIMENSION));
+            map=PvpTrialMaps.definitions().stream().filter(m->m.id().equals("trial-deathmatch")).findFirst().orElseThrow();
+            server.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false,server);
+            var root=server.getWorldPath(LevelResource.ROOT).resolve("reapxr-deathmatch-trial");
+            var workspace=new GeneratedPvpWorkspace(level,map,root.resolve("generated"));
+            var dimension=level.dimension().location().toString();
+            var maps=new ArenaSessionManager(workspace,dimension,List.of(map));
+            var snapshots=new SurvivalSnapshotStore(root.resolve("pending"));
+            var slots=MinecraftModSlotRegistry.forInstalledMods(Set.of(),Map.of());
+            store=new MilitaryProfileStore(root.resolve("profiles"));
+            var catalog=ArmoryCatalog.base();
+            var progress=new MilitaryProgressService(store,catalog,rank->100,WeaponProgress::proposedCurve);
+            port=new MinecraftDeathmatchTrialPort(level,maps,()->controller,snapshots,slots,catalog,new Services());
+            controller=new MilitaryMatchController(port,maps,snapshots,store,progress,catalog,dimension,clock,new Random(),60);
+            var equipment=new MinecraftEquipmentGate(controller,port::equipmentSession);
+            var isolation=new ArenaIsolation(dimension);
+            MinecraftInventoryGuard.install(candidate->candidate==server?equipment:null);
+            var bus=NeoForge.EVENT_BUS;
+            new ArenaProtectionHooks(candidate->isolation,candidate->equipment,
+                (player,stack)->IGun.getIGunOrNull(stack)!=null).register(bus);
+            bus.register(new CuriosInventoryHooks());
+            var combat=new MinecraftTrialCombatBinding(server,controller,clock);
+            new TaCZNativeHooks(candidate->candidate==server?combat:null).register(bus);
+            controller.recoverBoot();ready=true;
+        }catch(IOException|RuntimeException e){LOG.log(System.Logger.Level.ERROR,"Deathmatch trial boot failed",e);}
+    }
+    private final class Services implements MinecraftDeathmatchTrialPort.Services {
+        public boolean legacyActive(){return false;}
+        public MinecraftBotWorld.Binding botBinding(UUID session,ArenaDefinition definition){
+            return new MinecraftBotWorld.Binding(){
+                public MilitaryBotEntity newBot(ServerLevel target)throws IOException{return MilitaryEntities.create(target);}
+                public boolean authorized(UUID id,UUID fighter){return session.equals(id)&&map.equals(definition);}
+                public boolean canFight(UUID fighter){return false;} // wrapped by native trial perception
+                public boolean enemy(UUID actor,UUID target){return false;}
+                public Optional<BotMatchRuntime.Senses> senses(PathfinderMob actor,long tick){return Optional.empty();}
+                public boolean interact(PathfinderMob actor,String site){return false;}
+            };
+        }
+        public MilitaryCombatEvents.Gun gunForHit(LivingEntity actor,String id){
+            var stack=actor.getMainHandItem();var gun=IGun.getIGunOrNull(stack);
+            if(gun==null||!id.equals(gun.getGunId(stack).toString()))return null;
+            // Do not infer aim/accessory challenge credit from an unverified state.
+            return new MilitaryCombatEvents.Gun(id,false,false,false);
+        }
+        public SafeSpawnSelector.Candidate candidate(UUID session,UUID fighter,String id,ArenaDefinition.Block spawn){
+            // The port independently checks physical occupancy, geometry and line of sight.
+            return new SafeSpawnSelector.Candidate(id,Double.MAX_VALUE,false,true,false);
+        }
+        public boolean safeRespawn(UUID session,ServerPlayer player,ArenaDefinition.Block spawn){return map.spawns().contains(spawn);}
+        public void suspendCombat(ServerPlayer p){p.stopUsingItem();var op=IGunOperator.fromLivingEntity(p);op.cancelReload();op.aim(false);}
+        public void depart(UUID session,UUID player){
+            var p=level.getServer().getPlayerList().getPlayer(player);
+            if(p!=null&&p.serverLevel()==level)suspendCombat(p);
+            discardProjectiles(player);
+        }
+        public void quiesce(UUID session){
+            for(var p:level.players())suspendCombat(p);
+            discardProjectiles(null);
+        }
+        public void cleanup(UUID session){discardProjectiles(null);}
+        public void cleanupOrphans(){discardProjectiles(null);}
+        private void discardProjectiles(UUID owner){
+            var victims=new ArrayList<Projectile>();
+            for(var entity:level.getAllEntities())if(entity instanceof Projectile shot
+                &&(owner==null||shot.getOwner()!=null&&owner.equals(shot.getOwner().getUUID())))victims.add(shot);
+            victims.forEach(Projectile::discard);
+        }
+    }
+    private void commands(RegisterCommandsEvent event){
+        event.getDispatcher().register(Commands.literal("reapxr_pvp_trial").requires(s->s.hasPermission(2))
+            .then(Commands.literal("start").executes(c->{
+                var player=c.getSource().getPlayerOrException();
+                try{
+                    if(!ready||!controller.available()||player.serverLevel()==level)throw new IOException("Trial unavailable");
+                    var quick=GamesLobby.Settings.quick(MapRotation.Variant.INDIVIDUAL);
+                    var settings=new GamesLobby.Settings(quick.variant(),GamesLobby.Preset.CUSTOM,2,0,
+                        quick.difficulty(),true,quick.rules(),Set.of(),false,false,false);
+                    var id=controller.launch(new GamesLobby.Plan(settings,Set.of(player.getUUID()),
+                        List.of(new ArenaMatch.Fighter(player.getUUID(),null,false),
+                            new ArenaMatch.Fighter(UUID.randomUUID(),null,true)),List.of(),false,map.id()));
+                    c.getSource().sendSuccess(()->Component.literal("REAPXR trial: "+id),false);return 1;
+                }catch(Exception e){c.getSource().sendFailure(Component.literal(e.toString()));return 0;}
+            }))
+            .then(Commands.literal("stop").executes(c->{
+                try{if(!ready)throw new IOException("Trial unavailable");controller.recover();return 1;}
+                catch(Exception e){c.getSource().sendFailure(Component.literal(e.toString()));return 0;}
+            })));
+    }
+    private void tick(ServerTickEvent.Post event){
+        if(!ready||controller.faulty())return;
+        try{controller.tick();}catch(Exception e){controller.requestRecovery();LOG.log(System.Logger.Level.ERROR,"Trial tick failed",e);}
+    }
+    private void login(PlayerEvent.PlayerLoggedInEvent event){
+        if(!(event.getEntity() instanceof ServerPlayer p))return;
+        try{if(ready&&controller.login(p.getUUID())!=ServerMatchLifecycle.LoginDisposition.BLOCKED)return;}
+        catch(Exception e){LOG.log(System.Logger.Level.ERROR,"Trial login recovery failed",e);}
+        p.connection.disconnect(Component.literal("REAPXR trial: recovery required"));
+    }
+    private void logout(PlayerEvent.PlayerLoggedOutEvent event){
+        if(ready&&event.getEntity() instanceof ServerPlayer p)controller.disconnect(p.getUUID());
+    }
+    private void join(EntityJoinLevelEvent event){
+        if(event.getLevel().dimension().equals(PvpTrialTerrain.DIMENSION)&&event.loadedFromDisk()
+                &&!(event.getEntity() instanceof ServerPlayer))event.setCanceled(true);
+    }
+    private void stopping(ServerStoppingEvent event){
+        if(controller!=null)try{controller.recover();}catch(Exception e){LOG.log(System.Logger.Level.ERROR,"Trial shutdown recovery failed",e);}
+        ready=false;
+    }
+    private void stopped(ServerStoppedEvent event){
+        if(store!=null)try{store.close();}catch(IOException e){LOG.log(System.Logger.Level.ERROR,"Trial store close failed",e);}
+    }
+}

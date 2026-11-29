@@ -8,13 +8,21 @@ import java.util.random.RandomGenerator;
  * Loader must verify physical spawns/blocks, actual dimension, and world unload before activation. */
 public final class ArenaSessionManager {
     public record Active(UUID session,ArenaDefinition map,MapRotation.Variant variant,Set<UUID> members,boolean running){public Active{members=Set.copyOf(members);}}
-    private final ArenaWorkspace workspace;
+    /** Trusted server terrain ownership. Production uses ArenaWorkspace; generated
+     * test terrain may use a separate implementation that never copies imported worlds. */
+    public interface Workspace {
+        boolean available(ArenaDefinition map);
+        java.nio.file.Path prepare(UUID id,ArenaDefinition map)throws IOException;
+        void cleanup(UUID id)throws IOException;
+        void cleanupOrphans()throws IOException;
+    }
+    private final Workspace workspace;
     private final MapRotation rotation=new MapRotation();
     private Map<String,ArenaDefinition> maps;
     private final String dimension;
     private Active active;
     private UUID preparing;
-    public ArenaSessionManager(ArenaWorkspace workspace,String dimension,Collection<ArenaDefinition> definitions){
+    public ArenaSessionManager(Workspace workspace,String dimension,Collection<ArenaDefinition> definitions){
         this.workspace=Objects.requireNonNull(workspace);if(dimension==null||dimension.isBlank())throw new IllegalArgumentException("Dimension required");this.dimension=dimension;
         replaceDefinitions(definitions);
     }

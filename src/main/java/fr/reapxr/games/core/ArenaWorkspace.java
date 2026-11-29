@@ -8,7 +8,7 @@ import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 /** Copies only terrain region data into disposable, session-specific workspaces.
  * Trusted administrator filesystem; do not expose the source/work roots to clients.
  * Native port must load/unload the exact workspace and never the template. */
-public final class ArenaWorkspace {
+public final class ArenaWorkspace implements ArenaSessionManager.Workspace {
     public interface Loader {
         /** On success, the session is mounted and ready. May throw after partial mount. */
         void load(UUID session,Path workspace,ArenaDefinition map)throws IOException;

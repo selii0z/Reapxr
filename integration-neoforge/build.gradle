@@ -51,6 +51,13 @@ neoForge {
             systemProperty 'reapxr.zombies.trial', 'true'
             programArgument 'nogui'
         }
+        deathmatchTrialServer {
+            server()
+            sourceSet = sourceSets.nativeTest
+            gameDirectory = file('run/deathmatch-trial')
+            systemProperty 'reapxr.pvp.trial', 'true'
+            programArgument 'nogui'
+        }
         client { client(); loadedMods = [mods.reapxr]; gameDirectory = file('run/client') }
         server { server(); loadedMods = [mods.reapxr]; gameDirectory = file('run/server'); programArgument 'nogui' }
     }
