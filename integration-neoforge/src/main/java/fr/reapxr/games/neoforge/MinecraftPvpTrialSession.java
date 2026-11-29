@@ -136,6 +136,9 @@ public final class MinecraftPvpTrialSession implements MinecraftWorldPort.Arena,
         if(!prepared||started||frozen||!entered.containsAll(expected))throw new IOException("Incomplete PvP entry");
         bots.start(id);started=true;
     }
+    BotEntityBridge<PathfinderMob> botBridge(UUID id)throws IOException {
+        scope(id);if(bots==null)throw new IOException("Missing bot bridge");return bots.bridge(id);
+    }
     public Optional<PathfinderMob> bot(UUID id,UUID fighter)throws IOException {
         scope(id);return bots==null?Optional.empty():bots.entity(id,fighter);
     }

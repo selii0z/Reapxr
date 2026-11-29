@@ -24,6 +24,7 @@ public final class MinecraftPvpTrialBots implements BotMatchRuntime.Port {
         bridge.prepare(session,plan);prepared=true;
         bridge.spawnInitial(session,positions);
     }
+    BotEntityBridge<PathfinderMob> bridge(UUID id){scope(id);if(released)throw new IllegalStateException("Bot session released");return bridge;}
     public void start(UUID id){require(id);bridge.start(id);}
     public Optional<PathfinderMob> entity(UUID id,UUID fighter){require(id);return bridge.entity(id,fighter);}
     public void freeze(UUID id)throws IOException{

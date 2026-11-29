@@ -1,0 +1,145 @@
+package fr.reapxr.games.neoforge;
+
+import fr.reapxr.games.core.*;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
+import java.io.IOException;
+import java.util.*;
+import java.util.function.Supplier;
+
+/** Initial deathmatch port for the native trial only. Reuses the existing match controller
+ * and its single tick loop. The fixture still supplies the dedicated workspace, entity
+ * registration, event guards and trustworthy combat/respawn observations.
+ * Other modes are rejected until their own native services are wired. */
+public final class MinecraftDeathmatchTrialPort implements MilitaryMatchController.Port {
+    public interface Services extends MinecraftPvpTrialSession.Hooks, MinecraftSessionProjection.Controls {
+        /** Resolve metadata from a trusted native weapon event, not the client or a guessed gun. */
+        MilitaryCombatEvents.Gun gunForHit(LivingEntity actor,String gun);
+        /** Compute a candidate from the current real world; no client-supplied coordinates. */
+        SafeSpawnSelector.Candidate candidate(UUID session,UUID fighter,String id,ArenaDefinition.Block spawn)throws IOException;
+    }
+    private final ServerLevel level;
+    private final Supplier<MilitaryMatchController> controller;
+    private final Services services;
+    private final MinecraftPvpTrialSession session;
+    private final MinecraftWorldPort world;
+    private MinecraftSessionProjection projection;
+    private UUID id;
+    private ArenaDefinition.Bounds bounds;
+    private Map<String,ArenaDefinition.Block> candidates=Map.of();
+
+    public MinecraftDeathmatchTrialPort(ServerLevel level,ArenaSessionManager maps,
+            Supplier<MilitaryMatchController> controller,SurvivalSnapshotStore snapshots,
+            MinecraftModSlotRegistry slots,ArmoryCatalog catalog,Services services) {
+        this.level=Objects.requireNonNull(level);this.controller=Objects.requireNonNull(controller);
+        this.services=Objects.requireNonNull(services);
+        session=new MinecraftPvpTrialSession(level,maps,()->controller().active(),snapshots,slots,catalog,services);
+        world=new MinecraftWorldPort(level.getServer(),new MinecraftPlayerSnapshot(new MinecraftSurvivalState(slots)),session);
+    }
+    private MilitaryMatchController controller(){return Objects.requireNonNull(controller.get(),"Controller not bound");}
+    private void scope(UUID requested)throws IOException{
+        if(!level.getServer().isSameThread()||id==null||!id.equals(requested))throw new IOException("Foreign deathmatch session");
+    }
+    @Override public boolean legacyGameActive(){return world.legacyGameActive();}
+    @Override public byte[] capture(UUID player)throws IOException{return world.capture(player);}
+    @Override public void configure(UUID requested,GamesLobby.Plan plan,ArenaDefinition map)throws IOException{
+        if(id!=null)throw new IOException("Previous native match pending cleanup");
+        if(plan.settings().variant()!=MapRotation.Variant.TEAM&&plan.settings().variant()!=MapRotation.Variant.INDIVIDUAL)
+            throw new IOException("Only deathmatch trial is wired");
+        id=requested;bounds=map.bounds();
+        session.configure(id,plan,map);
+        projection=new MinecraftSessionProjection(id,level,map,plan,controller(),session.botBridge(id),null,services);
+        var next=new LinkedHashMap<String,ArenaDefinition.Block>();
+        for(int i=0;i<map.spawns().size();i++)next.put("spawn_"+i,map.spawns().get(i));
+        candidates=Map.copyOf(next);
+    }
+    @Override public void prepare(GameCoordinator.Session s)throws IOException{scope(s.id());world.prepare(s);}
+    @Override public void enter(UUID player,UUID requested)throws IOException{scope(requested);world.enter(player,requested);}
+    @Override public boolean restoreAndPersist(UUID player,byte[] payload)throws IOException{return world.restoreAndPersist(player,payload);}
+    @Override public boolean resume(UUID player,UUID requested)throws IOException{scope(requested);return world.resume(player,requested);}
+    @Override public void depart(UUID player,UUID requested)throws IOException{scope(requested);world.depart(player,requested);}
+    @Override public void quiesce(UUID requested)throws IOException{if(id!=null){scope(requested);world.quiesce(requested);}}
+    @Override public void cleanup(UUID requested)throws IOException{
+        if(id==null)return;scope(requested);world.cleanup(requested);
+        projection=null;candidates=Map.of();bounds=null;id=null;
+    }
+    @Override public void cleanupOrphans()throws IOException{world.cleanupOrphans();}
+    @Override public Map<UUID,GasZone.Position> royaleSpawns(UUID requested,GamesLobby.Plan plan,ArenaDefinition map)throws IOException{
+        throw new IOException("Battle Royale not wired");
+    }
+    @Override public MilitaryMatchController.Frame frame(UUID requested)throws IOException{
+        scope(requested);return projection.frame(requested);
+    }
+    @Override public void equipLife(UUID requested,UUID fighter,MatchLoadouts.Kit kit)throws IOException{
+        scope(requested);session.equipLife(requested,fighter,kit);
+    }
+    @Override public void onStart(UUID requested)throws IOException{scope(requested);session.onStart(requested);}
+    @Override public void projectHumanLife(HumanLifeProjection life)throws IOException{
+        scope(life.session());projection.projectHumanLife(life);
+    }
+    public UUID equipmentSession(ServerPlayer player)throws IOException{
+        return id==null?null:session.physicalSession(player);
+    }
+    @Override public boolean running(){
+        return id!=null&&level.getServer().isSameThread()&&!controller().faulty()
+                &&controller().active().filter(s->id.equals(s.id())&&s.phase()==GameCoordinator.Phase.RUNNING).isPresent();
+    }
+    /** Both the current model roster and the physical registration must agree. */
+    private Optional<LivingEntity> entity(UUID fighter,boolean aliveOnly)throws IOException{
+        if(!running()||fighter==null)return Optional.empty();
+        var member=controller().physicalRoster(id).stream().filter(m->m.fighter().equals(fighter)
+                &&(!aliveOnly||m.captures())).findFirst().orElse(null);
+        if(member==null||!(level.getEntity(member.entity()) instanceof LivingEntity e)
+                ||e.level()!=level||e.isRemoved()||!e.isAlive()||!level.hasChunkAt(e.blockPosition())
+                ||!PhysicalMatchFrame.inside(bounds,new BotBrain.Pos(e.getX(),e.getY(),e.getZ())))
+            return Optional.empty();
+        if(member.kind()==PhysicalMatchFrame.Kind.PLAYER&&e instanceof ServerPlayer p){
+            if(!id.equals(equipmentSession(p))||(aliveOnly&&p.isSpectator()))return Optional.empty();
+        }else if(member.kind()==PhysicalMatchFrame.Kind.BOT&&e instanceof MilitaryBotEntity){
+            if(session.bot(id,fighter).filter(bot->bot==e).isEmpty())return Optional.empty();
+        }else return Optional.empty();
+        return Optional.of(e);
+    }
+    @Override public boolean alive(UUID fighter){
+        try{return entity(fighter,true).isPresent();}catch(IOException e){return false;}
+    }
+    @Override public MilitaryCombatEvents.Gun gunForHit(UUID fighter,String gun){
+        try {
+            var e=entity(fighter,true);if(e.isEmpty()||gun==null)return null;
+            var metadata=services.gunForHit(e.get(),gun);
+            return metadata!=null&&gun.equals(metadata.id())?metadata:null;
+        }catch(IOException ex){return null;}
+    }
+    @Override public boolean defending(UUID actor,UUID victim){return false;}
+    @Override public void notices(List<MilitaryCombatEvents.Notice> notices){/* controller retains personal HUD notices */}
+    @Override public Optional<BotMatchRuntime.Senses> observeBot(UUID requested,UUID fighter,long tick)throws IOException{
+        scope(requested);return session.observeBot(requested,fighter,tick);
+    }
+    @Override public void executeBot(UUID requested,BotScheduler.Plan plan)throws IOException{scope(requested);session.executeBot(requested,plan);}
+    @Override public void idleBot(UUID requested,UUID fighter)throws IOException{scope(requested);session.idleBot(requested,fighter);}
+    @Override public void projectBotLife(UUID requested,UUID fighter,BotMatchRuntime.LifeProjection life)throws IOException{
+        scope(requested);session.projectBotLife(requested,fighter,life);
+    }
+    @Override public List<SafeSpawnSelector.Candidate> spawnCandidates(UUID requested,UUID fighter)throws IOException{
+        scope(requested);if(!running())return List.of();
+        var out=new ArrayList<SafeSpawnSelector.Candidate>();
+        for(var e:candidates.entrySet()){
+            var c=services.candidate(requested,fighter,e.getKey(),e.getValue());
+            if(c==null||!e.getKey().equals(c.id()))throw new IOException("Foreign spawn candidate");
+            out.add(c);
+        }
+        return List.copyOf(out);
+    }
+    @Override public boolean placeRespawn(UUID requested,UUID fighter,String candidate)throws IOException{
+        scope(requested);var spawn=candidates.get(candidate);
+        if(!running()||spawn==null)return false;
+        var c=services.candidate(requested,fighter,candidate,spawn);
+        if(c==null||!candidate.equals(c.id())||!c.safeGeometry()||c.occupied()||c.enemyLineOfSight()||c.nearestEnemyDistance()<8)return false;
+        var member=controller().physicalRoster(requested).stream().filter(m->m.fighter().equals(fighter)).findFirst().orElse(null);
+        if(member==null||member.active())return false;
+        if(member.kind()==PhysicalMatchFrame.Kind.PLAYER)return projection.placeHumanRespawn(requested,fighter,spawn);
+        if(member.kind()!=PhysicalMatchFrame.Kind.BOT)return false;
+        return session.botBridge(requested).placeBot(requested,fighter,new BotBrain.Pos(spawn.x()+.5,spawn.y(),spawn.z()+.5));
+    }
+}
