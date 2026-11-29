@@ -55,7 +55,7 @@ final class DeathmatchTrial {
             level=Objects.requireNonNull(server.getLevel(PvpTrialTerrain.DIMENSION));
             variant=MapRotation.Variant.valueOf(System.getProperty("reapxr.pvp.variant","INDIVIDUAL"));
             if(!Set.of(MapRotation.Variant.INDIVIDUAL,MapRotation.Variant.TEAM,
-                    MapRotation.Variant.DOMINATION,MapRotation.Variant.GRANDE_DOMINATION).contains(variant))
+                    MapRotation.Variant.DOMINATION,MapRotation.Variant.GRANDE_DOMINATION,MapRotation.Variant.BR).contains(variant))
                 throw new IOException("Unsupported arena trial variant");
             map=PvpTrialMaps.definitions().stream().filter(m->m.variants().contains(variant)).findFirst().orElseThrow();
             server.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false,server);
@@ -141,11 +141,18 @@ final class DeathmatchTrial {
                 try{
                     if(!ready||!controller.available()||player.serverLevel()==level)throw new IOException("Trial unavailable");
                     var quick=GamesLobby.Settings.quick(variant);
-                    var settings=new GamesLobby.Settings(quick.variant(),GamesLobby.Preset.CUSTOM,2,0,
+                    var br=variant==MapRotation.Variant.BR;
+                    var settings=new GamesLobby.Settings(quick.variant(),GamesLobby.Preset.CUSTOM,br?16:2,br?1:0,
                         quick.difficulty(),true,quick.rules(),Set.of(),false,false,false);
-                    var id=controller.launch(new GamesLobby.Plan(settings,Set.of(player.getUUID()),
-                        List.of(new ArenaMatch.Fighter(player.getUUID(),settings.teamMatch()?ArenaMatch.Side.BLUE:null,false),
-                            new ArenaMatch.Fighter(UUID.randomUUID(),settings.teamMatch()?ArenaMatch.Side.RED:null,true)),List.of(),false,map.id()));
+                    var arena=new ArrayList<ArenaMatch.Fighter>();var royale=new ArrayList<RoyaleMatch.Fighter>();
+                    if(br){
+                        royale.add(new RoyaleMatch.Fighter(player.getUUID(),0,false));
+                        for(int i=1;i<16;i++)royale.add(new RoyaleMatch.Fighter(UUID.randomUUID(),i,true));
+                    }else{
+                        arena.add(new ArenaMatch.Fighter(player.getUUID(),settings.teamMatch()?ArenaMatch.Side.BLUE:null,false));
+                        arena.add(new ArenaMatch.Fighter(UUID.randomUUID(),settings.teamMatch()?ArenaMatch.Side.RED:null,true));
+                    }
+                    var id=controller.launch(new GamesLobby.Plan(settings,Set.of(player.getUUID()),arena,royale,false,map.id()));
                     c.getSource().sendSuccess(()->Component.literal("REAPXR trial: "+id),false);return 1;
                 }catch(Exception e){c.getSource().sendFailure(Component.literal(e.toString()));return 0;}
             }))

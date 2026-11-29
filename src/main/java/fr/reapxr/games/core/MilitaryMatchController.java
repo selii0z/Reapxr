@@ -367,6 +367,9 @@ public final class MilitaryMatchController implements GamesLobby.Launcher {
     }
     /** Native line-of-sight guard, in addition to world collisions. */
     /** Read-only objective state for the trusted native arena adapter. No client authority. */
+    public Optional<GasZone.View> royaleGas(UUID session){
+        thread();return running()&&run.id.equals(session)&&run.royale!=null?Optional.of(run.royale.gas()):Optional.empty();
+    }
     public List<DominationPoint.State> dominationObjectives(UUID session){
         thread();
         if(!running()||!run.id.equals(session)||run.arena==null||run.arena.rules().objectives()==0)return List.of();

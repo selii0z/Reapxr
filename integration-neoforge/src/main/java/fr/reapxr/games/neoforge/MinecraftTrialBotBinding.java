@@ -18,14 +18,18 @@ final class MinecraftTrialBotBinding implements MinecraftBotWorld.Binding {
     private final MilitaryMatchController controller;
     private final MinecraftTrialRespawns.Entities entities;
     private final MinecraftBotWorld.Binding factory;
-    private final Map<UUID,ArenaMatch.Fighter> roster;
+    private record Member(boolean bot,int team,ArenaMatch.Side side){}
+    private final Map<UUID,Member> roster;
     MinecraftTrialBotBinding(ServerLevel level,UUID session,ArenaDefinition map,GamesLobby.Plan plan,
             MilitaryMatchController controller,MinecraftTrialRespawns.Entities entities,MinecraftBotWorld.Binding factory){
         this.level=Objects.requireNonNull(level);this.session=Objects.requireNonNull(session);
         this.map=Objects.requireNonNull(map);this.controller=Objects.requireNonNull(controller);
         this.entities=Objects.requireNonNull(entities);this.factory=Objects.requireNonNull(factory);
-        var members=new HashMap<UUID,ArenaMatch.Fighter>();
-        for(var f:plan.arena())if(members.putIfAbsent(f.id(),f)!=null)throw new IllegalArgumentException("Duplicate fighter");
+        var members=new HashMap<UUID,Member>();
+        for(var f:plan.arena())if(members.putIfAbsent(f.id(),new Member(f.bot(),f.side()==null?-1:f.side().ordinal(),f.side()))!=null)
+            throw new IllegalArgumentException("Duplicate fighter");
+        for(var f:plan.royale())if(members.putIfAbsent(f.id(),new Member(f.bot(),f.team(),null))!=null)
+            throw new IllegalArgumentException("Duplicate fighter");
         roster=Map.copyOf(members);
     }
     private boolean phase(GameCoordinator.Phase phase){
@@ -48,7 +52,7 @@ final class MinecraftTrialBotBinding implements MinecraftBotWorld.Binding {
     @Override public boolean canFight(UUID fighter){var m=roster.get(fighter);return m!=null&&m.bot()&&alive(fighter);}
     private boolean opponents(UUID a,UUID b){
         var x=roster.get(a);var y=roster.get(b);
-        return x!=null&&y!=null&&!a.equals(b)&&(x.side()==null||x.side()!=y.side());
+        return x!=null&&y!=null&&!a.equals(b)&&(x.team()<0||x.team()!=y.team());
     }
     @Override public boolean enemy(UUID actor,UUID target){return canFight(actor)&&opponents(actor,target)&&alive(target);}
     @Override public boolean smokeObscures(BotBrain.Pos from,BotBrain.Pos to){
@@ -79,6 +83,22 @@ final class MinecraftTrialBotBinding implements MinecraftBotWorld.Binding {
                 var box=actor.getDimensions(Pose.STANDING).makeBoundingBox(dest.x(),dest.y(),dest.z());
                 if(MinecraftArenaSpawn.safe(level,map.bounds(),actor,box,dest.x(),dest.y(),dest.z()))
                     sites.add(site);
+            }
+        }
+        var gas=controller.royaleGas(session);
+        if(gas.isPresent()){
+            var circle=gas.get().current();
+            var center=circle.center();
+            // The test map is flat; use its authored floor level and real collision checks.
+            var dest=new BotBrain.Pos(Math.floor(center.x())+.5,map.bounds().min().y()+1,Math.floor(center.z())+.5);
+            if(circle.contains(new GasZone.Position(dest.x(),dest.z()))&&MinecraftArenaSpawn.safe(level,map.bounds(),actor,
+                    actor.getDimensions(Pose.STANDING).makeBoundingBox(dest.x(),dest.y(),dest.z()),dest.x(),dest.y(),dest.z()))
+                sites.add(new BotBrain.Site("gas_center",BotBrain.SiteKind.GAS_SAFE,dest,true));
+            for(var p:map.spawns().stream().filter(p->circle.contains(new GasZone.Position(p.x()+.5,p.z()+.5)))
+                    .sorted(Comparator.comparingDouble(p->here.horizontal(new BotBrain.Pos(p.x()+.5,p.y(),p.z()+.5)))).limit(8).toList()){
+                var safe=new BotBrain.Pos(p.x()+.5,p.y(),p.z()+.5);
+                if(MinecraftArenaSpawn.safe(level,map.bounds(),actor,actor.getDimensions(Pose.STANDING).makeBoundingBox(safe.x(),safe.y(),safe.z()),safe.x(),safe.y(),safe.z()))
+                    sites.add(new BotBrain.Site("gas_"+p.x()+"_"+p.z(),BotBrain.SiteKind.GAS_SAFE,safe,true));
             }
         }
         var starts=map.spawns();

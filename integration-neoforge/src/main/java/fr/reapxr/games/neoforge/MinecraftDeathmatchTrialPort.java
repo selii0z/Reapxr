@@ -11,7 +11,7 @@ import java.util.function.Supplier;
 /** Arena PvP port for the native trial only (deathmatch and domination). Reuses the existing match controller
  * and its single tick loop. The fixture still supplies the dedicated workspace, entity
  * registration, event guards and trustworthy combat/respawn observations.
- * Battle Royale is rejected until its own native services are wired. */
+ * BR is experimental: initial deployment/combat only, no loot, buyback or offline handoff. */
 public final class MinecraftDeathmatchTrialPort implements MilitaryMatchController.Port {
     public interface Services extends MinecraftPvpTrialSession.Hooks, MinecraftSessionProjection.Controls {
         /** Resolve metadata from a trusted native weapon event, not the client or a guessed gun. */
@@ -25,6 +25,7 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
     private final MinecraftPvpTrialSession session;
     private final MinecraftWorldPort world;
     private MinecraftSessionProjection projection;
+    private boolean royale;
     private UUID id;
     private ArenaDefinition.Bounds bounds;
     private MinecraftTrialRespawns respawns;
@@ -47,16 +48,23 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
     @Override public void configure(UUID requested,GamesLobby.Plan plan,ArenaDefinition map)throws IOException{
         if(id!=null)throw new IOException("Previous native match pending cleanup");
         if(!Set.of(MapRotation.Variant.TEAM,MapRotation.Variant.INDIVIDUAL,
-                MapRotation.Variant.DOMINATION,MapRotation.Variant.GRANDE_DOMINATION).contains(plan.settings().variant())
+                MapRotation.Variant.DOMINATION,MapRotation.Variant.GRANDE_DOMINATION,MapRotation.Variant.BR).contains(plan.settings().variant())
                 ||!map.variants().contains(plan.settings().variant()))
             throw new IOException("Only compatible arena PvP trial modes are wired");
-        id=requested;bounds=map.bounds();
+        id=requested;bounds=map.bounds();royale=plan.settings().variant()==MapRotation.Variant.BR;
         session.configure(id,plan,map,binding->new MinecraftTrialBotBinding(level,id,map,plan,controller(),this::entity,binding));
-        projection=new MinecraftSessionProjection(id,level,map,plan,controller(),session.botBridge(id),null,services);
+        // Initial BR trial deliberately refuses offline-body creation and resume.
+        // The separate native lease adapter is present but its login handoff is not wired.
+        MinecraftRoyaleBodyPort bodies=royale?new MinecraftRoyaleBodyPort(id,new MinecraftRoyaleBodies(level,bounds,new MinecraftRoyaleBodies.Binding(){
+            public Optional<BotBrain.Pos> parkedPosition(RoyaleBodyBridge.Lease lease){return Optional.empty();}
+            public MilitaryBotEntity newBody(ServerLevel target)throws IOException{throw new IOException("BR offline body trial unavailable");}
+            public boolean resume(RoyaleBodyBridge.Lease lease,Optional<MilitaryBotEntity> body,RoyaleBodyBridge.Projection state){return false;}
+        })):null;
+        projection=new MinecraftSessionProjection(id,level,map,plan,controller(),session.botBridge(id),bodies,services);
         var next=new LinkedHashMap<String,ArenaDefinition.Block>();
         for(int i=0;i<map.spawns().size();i++)next.put("spawn_"+i,map.spawns().get(i));
         candidates=Map.copyOf(next);
-        respawns=new MinecraftTrialRespawns(level,map,plan,this::entity);
+        respawns=royale?null:new MinecraftTrialRespawns(level,map,plan,this::entity);
     }
     @Override public void prepare(GameCoordinator.Session s)throws IOException{scope(s.id());world.prepare(s);}
     @Override public void enter(UUID player,UUID requested)throws IOException{scope(requested);world.enter(player,requested);}
@@ -66,11 +74,12 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
     @Override public void quiesce(UUID requested)throws IOException{if(id!=null){scope(requested);world.quiesce(requested);}}
     @Override public void cleanup(UUID requested)throws IOException{
         if(id==null)return;scope(requested);world.cleanup(requested);
-        projection=null;candidates=Map.of();bounds=null;respawns=null;id=null;
+        projection=null;candidates=Map.of();bounds=null;respawns=null;royale=false;id=null;
     }
     @Override public void cleanupOrphans()throws IOException{world.cleanupOrphans();}
     @Override public Map<UUID,GasZone.Position> royaleSpawns(UUID requested,GamesLobby.Plan plan,ArenaDefinition map)throws IOException{
-        throw new IOException("Battle Royale not wired");
+        scope(requested);if(!royale||plan.settings().variant()!=MapRotation.Variant.BR)throw new IOException("Not a BR trial");
+        return session.royaleSpawns(requested);
     }
     @Override public MilitaryMatchController.Frame frame(UUID requested)throws IOException{
         scope(requested);return projection.frame(requested);
@@ -126,7 +135,7 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
         scope(requested);session.projectBotLife(requested,fighter,life);
     }
     @Override public List<SafeSpawnSelector.Candidate> spawnCandidates(UUID requested,UUID fighter)throws IOException{
-        scope(requested);if(!running())return List.of();
+        scope(requested);if(!running()||royale)return List.of();
         var out=new ArrayList<SafeSpawnSelector.Candidate>();
         for(var e:candidates.entrySet()){
             var c=services.candidate(requested,fighter,e.getKey(),e.getValue());
@@ -141,7 +150,7 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
     }
     @Override public boolean placeRespawn(UUID requested,UUID fighter,String candidate)throws IOException{
         scope(requested);var spawn=candidates.get(candidate);
-        if(!running()||spawn==null)return false;
+        if(!running()||royale||spawn==null)return false;
         var c=services.candidate(requested,fighter,candidate,spawn);
         if(c==null||!candidate.equals(c.id()))return false;
         c=merge(c,respawns.candidate(fighter,candidate,spawn));

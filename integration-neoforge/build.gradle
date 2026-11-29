@@ -74,6 +74,14 @@ neoForge {
             systemProperty 'reapxr.pvp.variant', 'GRANDE_DOMINATION'
             programArgument 'nogui'
         }
+        royaleTrialServer {
+            server()
+            sourceSet = sourceSets.nativeTest
+            gameDirectory = file('run/royale-trial')
+            systemProperty 'reapxr.pvp.trial', 'true'
+            systemProperty 'reapxr.pvp.variant', 'BR'
+            programArgument 'nogui'
+        }
         client { client(); loadedMods = [mods.reapxr]; gameDirectory = file('run/client') }
         server { server(); loadedMods = [mods.reapxr]; gameDirectory = file('run/server'); programArgument 'nogui' }
     }
