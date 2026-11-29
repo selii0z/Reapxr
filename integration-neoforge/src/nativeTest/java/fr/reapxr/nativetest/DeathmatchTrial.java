@@ -139,15 +139,63 @@ final class DeathmatchTrial {
         if(!ready||variant!=MapRotation.Variant.BR||!(event.getEntity() instanceof ServerPlayer p)||p.serverLevel()!=level
                 ||event.getHand()!=net.minecraft.world.InteractionHand.MAIN_HAND)return;
         var pos=event.getPos();var block=new ArenaDefinition.Block(pos.getX(),pos.getY(),pos.getZ());
-        if(!map.chests().contains(block))return;
+        if(!map.chests().contains(block)&&!map.stations().contains(block))return;
         event.setCanceled(true);
         var active=controller.active();if(active.isEmpty())return;
         try{
+            if(map.stations().contains(block)){
+                if(port.royaleReach(active.get().id(),p.getUUID(),block))
+                    p.sendSystemMessage(Component.literal("Station BR : /reapxr_br buy <article> | /reapxr_br contract <type> | /reapxr_br offer <weapon|attachment> <id>"));
+                return;
+            }
             boolean ok=controller.openRoyaleChest(active.get().id(),p.getUUID(),block);
             p.displayClientMessage(Component.literal(ok?"Butin récupéré":"Coffre indisponible ou inventaire plein"),true);
         }catch(IOException|RuntimeException e){controller.requestRecovery();LOG.log(System.Logger.Level.ERROR,"BR loot failed",e);}
     }
+    private static final Set<RoyaleEconomy.Purchase> TRIAL_PURCHASES=Set.of(
+        RoyaleEconomy.Purchase.AMMO,RoyaleEconomy.Purchase.PLATES,RoyaleEconomy.Purchase.HEAL,
+        RoyaleEconomy.Purchase.SELF_REVIVE,RoyaleEconomy.Purchase.GAS_MASK);
+    @FunctionalInterface private interface StationAction{
+        boolean run(UUID session,UUID actor,ArenaDefinition.Block station)throws IOException;
+    }
+    private int stationAction(com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> context,
+                              StationAction action)throws com.mojang.brigadier.exceptions.CommandSyntaxException{
+        var player=context.getSource().getPlayerOrException();
+        try{
+            if(!ready||variant!=MapRotation.Variant.BR||player.serverLevel()!=level)
+                throw new IllegalStateException("Station BR indisponible");
+            var active=controller.active().orElseThrow();
+            for(var station:map.stations()){
+                if(!port.royaleReach(active.id(),player.getUUID(),station))continue;
+                boolean ok=action.run(active.id(),player.getUUID(),station);
+                if(ok)context.getSource().sendSuccess(()->Component.literal("Transaction BR validée"),false);
+                else context.getSource().sendFailure(Component.literal("Transaction refusée"));
+                return ok?1:0;
+            }
+            context.getSource().sendFailure(Component.literal("Approche-toi d'une station de ravitaillement"));
+        }catch(IOException|RuntimeException e){context.getSource().sendFailure(Component.literal("Action BR indisponible : "+e.getMessage()));}
+        return 0;
+    }
+    private void registerRoyaleCommands(RegisterCommandsEvent event){
+        var buy=Commands.literal("buy");
+        for(var item:TRIAL_PURCHASES.stream().sorted().toList())
+            buy.then(Commands.literal(item.name().toLowerCase(Locale.ROOT)).executes(c->
+                stationAction(c,(s,p,b)->controller.royalePurchase(s,p,b,item))));
+        var contracts=Commands.literal("contract");
+        for(var type:RoyaleEconomy.ContractType.values())
+            contracts.then(Commands.literal(type.name().toLowerCase(Locale.ROOT)).executes(c->
+                stationAction(c,(s,p,b)->controller.royaleContract(s,p,b,type))));
+        var offers=Commands.literal("offer");
+        for(var kind:List.of("weapon","attachment"))
+            offers.then(Commands.literal(kind).then(Commands.argument("id",com.mojang.brigadier.arguments.StringArgumentType.string())
+                .executes(c->stationAction(c,(s,p,b)->controller.royaleOffer(s,p,b,
+                    com.mojang.brigadier.arguments.StringArgumentType.getString(c,"id"),kind.equals("attachment"))))));
+        // Unlike the operator-only match launch, normal participants can use these commands.
+        // Physical authority, reach and session membership are checked for each request.
+        event.getDispatcher().register(Commands.literal("reapxr_br").then(buy).then(contracts).then(offers));
+    }
     private void commands(RegisterCommandsEvent event){
+        registerRoyaleCommands(event);
         event.getDispatcher().register(Commands.literal("reapxr_pvp_trial").requires(s->s.hasPermission(2))
             .then(Commands.literal("start").executes(c->{
                 var player=c.getSource().getPlayerOrException();

@@ -117,6 +117,20 @@ public final class RoyaleLifecycleTests {
                 test.assertTrue(player.teleportTo(level,station.x()+.5,station.y(),station.z()-1.5,Set.of(),0,0),"Station test teleport");
                 test.assertTrue(controller.royalePurchase(session,id,station,RoyaleEconomy.Purchase.AMMO),"Ammo purchase refused");
                 test.assertTrue(controller.hud(id).orElseThrow().view().cash()==after.cash()-500,"Ammo debit mismatch");
+                test.assertTrue(controller.royaleContract(session,id,station,RoyaleEconomy.ContractType.SUPPLY_RUN),"Supply run refused");
+                test.assertTrue(!controller.royaleContract(session,id,station,RoyaleEconomy.ContractType.RECON),"Concurrent contract accepted");
+                var contract=controller.royaleContractView(session,id).orElseThrow();
+                var destination=contract.target().orElseThrow();
+                test.assertTrue(!destination.equals(station),"Supply run target is origin");
+                test.assertTrue(player.teleportTo(level,destination.x()+.5,destination.y(),destination.z()-1.5,Set.of(),0,0),"Supply run teleport");
+                int prior=controller.hud(id).orElseThrow().view().cash();
+                controller.tick();
+                test.assertTrue(controller.royaleContractView(session,id).isEmpty(),"Supply run not completed");
+                var paid=controller.hud(id).orElseThrow().view();
+                test.assertTrue(paid.cash()==prior+2000,"Supply run payout mismatch");
+                test.assertTrue(controller.royalePurchase(session,id,destination,RoyaleEconomy.Purchase.PLATES),"Plate purchase refused");
+                var bought=controller.hud(id).orElseThrow().view();
+                test.assertTrue(bought.cash()==paid.cash()-750&&bought.plates()==Math.min(5,paid.plates()+2),"Plate purchase mismatch");
                 // Full BR victory, offline handoff, drops and buyback remain separate tests.
                 controller.recover();
                 test.assertTrue(controller.active().isEmpty()&&controller.available()&&maps.idle(),"BR session not released");

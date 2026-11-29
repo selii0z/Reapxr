@@ -56,16 +56,22 @@ final class MinecraftRoyaleTrialLoot {
             Optional.empty(),Optional.empty(),Optional.empty(),Set.of(),false,false);
         return TaCZKitFactory.stage(kit,p.registryAccess());
     }
+    private ItemStack accessory(String raw)throws IOException{
+        var id=ResourceLocation.parse(raw);catalog.accessory(id.toString());
+        var stack=AttachmentItemBuilder.create().setId(id).setCount(1).build();
+        var api=IAttachment.getIAttachmentOrNull(stack);
+        if(stack.isEmpty()||api==null||!id.equals(api.getAttachmentId(stack)))throw new IOException("BR accessory creation failed");
+        return stack;
+    }
     private List<ItemStack> stage(ServerPlayer p,RoyaleInteractions.Reward reward)throws IOException{
+        if(reward instanceof RoyaleInteractions.OfferReward offer){
+            return offer.attachment()?List.of(accessory(offer.id())):gun(p,offer.id(),List.of());
+        }
         if(reward instanceof RoyaleInteractions.LootReward l){
             var chest=l.chest();var weapon=chest.weapon();
             var out=new ArrayList<>(gun(p,weapon.id(),weapon.attachments()));
             if(chest.accessory().isPresent()){
-                var id=ResourceLocation.parse(chest.accessory().get());catalog.accessory(id.toString());
-                var stack=AttachmentItemBuilder.create().setId(id).setCount(1).build();
-                var api=IAttachment.getIAttachmentOrNull(stack);
-                if(stack.isEmpty()||api==null||!id.equals(api.getAttachmentId(stack)))throw new IOException("BR accessory creation failed");
-                out.add(stack);
+                out.add(accessory(chest.accessory().get()));
             }
             return List.copyOf(out);
         }

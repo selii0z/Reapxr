@@ -111,3 +111,7 @@ Les tâches `runDominationTrialServer` et `runLargeDominationTrialServer` réuti
 ## Battle Royale expérimental
 
 `runRoyaleTrialServer` utilise un monde de développement distinct et la commande `/reapxr_pvp_trial start`. Le premier format de test est 16 solos (1 humain et 15 bots), avec pistolet de départ et gaz calculé par le moteur. `RoyaleLifecycleTests` vérifie le déploiement, l'armure, une élimination, le HUD et la restauration après interruption. Le scénario ne valide pas les tirs physiques TaCZ, le largage aérien, les interactions de loot et d'achat, les corps hors ligne ni la victoire complète. La production reste désactivée. Le format cible de 60 joueurs reste à harmoniser avec les formats existants 16/32/64/100.
+
+### Interactions BR expérimentales
+
+Les blocs or des coffres distribuent un butin physique au clic droit ; les blocs émeraude représentent les stations. Le prototype permet `/reapxr_br buy ammo|plates|heal|self_revive|gas_mask`, `/reapxr_br contract bounty|supply|recon|most_wanted|supply_run|exceptional_chest` et `/reapxr_br offer weapon|attachment "<id TaCZ>"`. L'accès est réservé aux combattants vivants à portée d'une station authentifiée. Les offres respectent la capacité d'inventaire et le plafond provisoire de deux armes. Pas encore d'interface graphique de station, de remplacement d'arme, de livraison de largage ni de rachat de coéquipier. Les tests natifs incluent une course de ravitaillement et un achat de plaques ; les autres parcours restent à valider.
