@@ -253,12 +253,15 @@ final class DeathmatchTrial {
                     if(!ready||!controller.available()||player.serverLevel()==level)throw new IOException("Trial unavailable");
                     var quick=GamesLobby.Settings.quick(variant);
                     var br=variant==MapRotation.Variant.BR;
-                    var settings=new GamesLobby.Settings(quick.variant(),GamesLobby.Preset.CUSTOM,br?16:2,br?1:0,
-                        quick.difficulty(),true,quick.rules(),Set.of(),false,false,false);
+                    int count=br?Integer.getInteger("reapxr.pvp.fighters",60):2;
+                    int squad=br?Integer.getInteger("reapxr.pvp.squad",4):0;
+                    if(br&&(!RoyaleFormats.supports(count)||squad<1||squad>4))throw new IOException("Invalid BR trial format");
+                    var settings=new GamesLobby.Settings(quick.variant(),GamesLobby.Preset.CUSTOM,count,squad,
+                        quick.difficulty(),true,quick.rules(),Set.of(),br,br,br);
                     var arena=new ArrayList<ArenaMatch.Fighter>();var royale=new ArrayList<RoyaleMatch.Fighter>();
                     if(br){
                         royale.add(new RoyaleMatch.Fighter(player.getUUID(),0,false));
-                        for(int i=1;i<16;i++)royale.add(new RoyaleMatch.Fighter(UUID.randomUUID(),i,true));
+                        for(int i=1;i<count;i++)royale.add(new RoyaleMatch.Fighter(UUID.randomUUID(),i/squad,true));
                     }else{
                         arena.add(new ArenaMatch.Fighter(player.getUUID(),settings.teamMatch()?ArenaMatch.Side.BLUE:null,false));
                         arena.add(new ArenaMatch.Fighter(UUID.randomUUID(),settings.teamMatch()?ArenaMatch.Side.RED:null,true));

@@ -131,3 +131,7 @@ Le port capture l'inventaire temporaire et la position du joueur authentifié au
 ### Déploiement aérien provisoire
 
 Le serveur BR expérimental active une descente dirigée par le serveur de cinq blocs pendant 30 ticks, pour les humains et les bots. Le combat ne démarre qu'après l'arrivée au sol et le compte à rebours. La géométrie est contrôlée avant chaque déplacement, sans changement des permissions de vol ou de la gravité. Le test ajoute l'atterrissage, le blocage des tirs et l'interruption en l'air. Ce n'est pas encore un avion, un parachute visible ni un saut libre ; la carte technique actuelle ne possède que huit blocs de hauteur utile.
+
+### Format Battle Royale 60
+
+Le format rapide BR est désormais 60 combattants, escouades de quatre par défaut (15 équipes). Le modèle et la validation du lobby acceptent 16/32/60/64/100 ; les anciens formats sont conservés pour compatibilité et essais. La durée de phase du gaz en 60 utilise provisoirement le rythme 64 (150 s attente + 150 s fermeture). Le serveur dédié expérimental utilise 60 combattants par défaut, paramètres système `reapxr.pvp.fighters` et `reapxr.pvp.squad`. Le test natif lance 59 bots et un humain, contrôle les effectifs et équipements puis la récupération. Cela ne constitue pas un benchmark de 60 clients réseau ni une validation des performances AllTheMons.

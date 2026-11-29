@@ -39,7 +39,7 @@ public final class RoyaleMatch {
     private final Map<UUID,Revive> revives=new HashMap<>();private final List<Drop> drops=new ArrayList<>();
     private Status status=Status.READY;private long tick;private Result result;
     public RoyaleMatch(int squadSize,List<Fighter> roster,Map<UUID,Position> spawns,GasZone zone){
-        if(!Set.of(1,2,3,4).contains(squadSize)||!Set.of(16,32,64,100).contains(roster.size()))throw new IllegalArgumentException("Format");
+        if(!Set.of(1,2,3,4).contains(squadSize)||!RoyaleFormats.supports(roster.size()))throw new IllegalArgumentException("Format");
         this.squadSize=squadSize;this.zone=Objects.requireNonNull(zone);Map<Integer,Integer> counts=new HashMap<>();
         for(Fighter f:roster){if(states.putIfAbsent(f.id,new State(f,Objects.requireNonNull(spawns.get(f.id))))!=null)throw new IllegalArgumentException("Duplicate fighter");if(counts.merge(f.team,1,Integer::sum)>squadSize)throw new IllegalArgumentException("Team capacity");}
         if(counts.size()<2||roster.stream().allMatch(Fighter::bot))throw new IllegalArgumentException("Roster");

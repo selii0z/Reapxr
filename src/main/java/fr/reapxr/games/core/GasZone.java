@@ -38,8 +38,8 @@ public final class GasZone {
     public static GasZone standard(int size,int fighters,Random rng){return standard(size,fighters,rng,new Position(0,0));}
     public static GasZone standard(int size,int fighters,Random rng,Position origin){
         Objects.requireNonNull(origin);
-        Objects.requireNonNull(rng);if(size<100||!Set.of(16,32,64,100).contains(fighters))throw new IllegalArgumentException("Format");
-        int seconds=switch(fighters){case 16->65;case 32->110;case 64->150;default->180;};
+        Objects.requireNonNull(rng);if(size<100||!RoyaleFormats.supports(fighters))throw new IllegalArgumentException("Format");
+        int seconds=switch(fighters){case 16->65;case 32->110;case 60,64->150;default->180;};
         double r=size*.43,margin=size/2.0-r;
         Circle first=new Circle(new Position(origin.x+(rng.nextDouble()*2-1)*margin,origin.z+(rng.nextDouble()*2-1)*margin),r);
         Circle prev=first;List<Phase> list=new ArrayList<>();double[] ratios={.72,.49,.30,.15,.035,.02};int[] damage={2,4,7,10,15,25};

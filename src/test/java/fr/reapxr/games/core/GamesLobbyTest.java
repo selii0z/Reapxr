@@ -55,7 +55,14 @@ public final class GamesLobbyTest {
         policy.set(new Policy(Set.of(GameCoordinator.Mode.BATTLE_ROYALE),100,13));check(!lobby.open(a).canLaunch());policy.set(new Policy(Set.of(GameCoordinator.Mode.BATTLE_ROYALE),100,100));
         online.remove(b);check(!lobby.open(a).canLaunch());online.add(b);var prior=maps.get();maps.set(List.of());check(!lobby.open(a).canLaunch());maps.set(prior);check(lobby.open(a).canLaunch());
         fail.set(true);rejects(()->lobby.launch(a,v3.draft().token(),v3.draft().revision()),IOException.class);rejects(()->lobby.launch(a,v3.draft().token(),v3.draft().revision()),IllegalStateException.class);fail.set(false);var br=lobby.open(a);lobby.launch(a,br.draft().token(),br.draft().revision());check(last.get().royale().size()==16);check(last.get().royale().stream().filter(f->!f.bot()).allMatch(f->f.team()==0));check(last.get().royale().stream().map(RoyaleMatch.Fighter::id).distinct().count()==16);check(last.get().royale().getLast().team()==5);check(last.get().progressionEligible());
-        available.set(true);policy.set(new Policy(EnumSet.allOf(GameCoordinator.Mode.class),100,100));var current=lobby.open(a);
+        available.set(true);policy.set(new Policy(EnumSet.allOf(GameCoordinator.Mode.class),100,100));
+        check(Settings.quick(BR).fighters()==60);
+        var pre60=lobby.open(a).draft();
+        var sixty=lobby.configure(a,pre60.token(),pre60.revision(),Settings.quick(BR));
+        check(sixty.canLaunch());lobby.launch(a,sixty.draft().token(),sixty.draft().revision());
+        check(last.get().royale().size()==60);check(last.get().royale().stream().filter(RoyaleMatch.Fighter::bot).count()==58);
+        check(last.get().royale().stream().map(RoyaleMatch.Fighter::team).distinct().count()==15);
+        available.set(true);var current=lobby.open(a);
         var standard=Settings.quick(INDIVIDUAL);var altered=new ArenaMatch.Rules(ArenaMatch.Variant.INDIVIDUAL,50,12000,150,false,100);
         var badWeapon=new Settings(INDIVIDUAL,Preset.CUSTOM,12,0,BotDifficulty.NORMAL,true,altered,Set.of("foreign:weapon"),false,true,false);rejects(()->lobby.configure(a,current.draft().token(),current.draft().revision(),badWeapon),IllegalArgumentException.class);
         var forgedQuick=new Settings(INDIVIDUAL,Preset.QUICK,12,0,BotDifficulty.NORMAL,true,altered,Set.of(),true,true,true);rejects(()->lobby.configure(a,current.draft().token(),current.draft().revision(),forgedQuick),IllegalArgumentException.class);

@@ -17,7 +17,7 @@ public final class GamesLobby {
             allowedWeapons=Set.copyOf(allowedWeapons); if(allowedWeapons.size()>256)throw new IllegalArgumentException("Arsenal limit"); }
         public static Settings quick(Variant v){
             if(v==Variant.ZOMBIES)throw new IllegalArgumentException("Use existing Zombies screen");
-            int n=switch(v){case BR->32;case GRANDE_DOMINATION->32;default->12;};
+            int n=switch(v){case BR->60;case GRANDE_DOMINATION->32;default->12;};
             return new Settings(v,Preset.QUICK,n,v==Variant.BR?4:0,BotDifficulty.NORMAL,true,
                 v==Variant.BR?null:ArenaMatch.Rules.standard(arenaVariant(v)),Set.of(),true,true,true);
         }
@@ -85,7 +85,7 @@ public final class GamesLobby {
         if(v==Variant.ZOMBIES)throw new IllegalArgumentException("Legacy Zombies screen");
         if(s.preset()==Preset.QUICK&&!s.equals(Settings.quick(v)))throw new IllegalArgumentException("Quick rules are fixed");
         int n=s.fighters();if(n<2||n>switch(v){case BR->100;case DOMINATION->32;default->64;})throw new IllegalArgumentException("Fighter count");
-        if(v==Variant.BR){if(!Set.of(16,32,64,100).contains(n)||s.squadSize()<1||s.squadSize()>4||s.rules()!=null||!s.allowedWeapons().isEmpty()||!s.perks()||!s.equipment()||!s.streaks())throw new IllegalArgumentException("BR settings");}
+        if(v==Variant.BR){if(!RoyaleFormats.supports(n)||s.squadSize()<1||s.squadSize()>4||s.rules()!=null||!s.allowedWeapons().isEmpty()||!s.perks()||!s.equipment()||!s.streaks())throw new IllegalArgumentException("BR settings");}
         else {if(s.squadSize()!=0||s.teamMatch()&&n%2!=0||s.rules()==null||s.rules().variant()!=arenaVariant(v))throw new IllegalArgumentException("Arena settings");
             var r=s.rules();var standard=ArenaMatch.Rules.standard(arenaVariant(v));
             if(v==Variant.DOMINATION||v==Variant.GRANDE_DOMINATION){if(!r.equals(standard)||!s.allowedWeapons().isEmpty()||!s.perks()||!s.equipment()||!s.streaks())throw new IllegalArgumentException("Domination fixed combat rules");}

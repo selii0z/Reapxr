@@ -255,6 +255,22 @@ public final class RoyaleLifecycleTests {
                 controller.tick();
                 controller.recover();
                 test.assertTrue(player.serverLevel()==origin&&player.position().distanceToSqr(position)<.01&&!snapshots.hasPending(id),"Mid-air recovery failed");
+                var sixtyRoster=new ArrayList<RoyaleMatch.Fighter>();
+                sixtyRoster.add(new RoyaleMatch.Fighter(id,0,false));
+                for(int i=1;i<60;i++)sixtyRoster.add(new RoyaleMatch.Fighter(UUID.randomUUID(),i/4,true));
+                var sixtySettings=GamesLobby.Settings.quick(MapRotation.Variant.BR);
+                var sixtySession=controller.launch(new GamesLobby.Plan(sixtySettings,Set.of(id),List.of(),sixtyRoster,false,map.id()));
+                for(int i=0;i<32;i++)controller.tick();
+                var sixtyHud=controller.hud(id).orElseThrow().view();
+                test.assertTrue(sixtyHud.alive()==60&&sixtyHud.teamsAlive()==15,"BR60 initial roster");
+                test.assertTrue(controller.physicalRoster(sixtySession).size()==60,"BR60 physical roster");
+                for(var fighter:sixtyRoster)if(fighter.bot())
+                    test.assertTrue(level.getEntity(fighter.id()) instanceof MilitaryBotEntity mob&&mob.militaryActive()
+                        &&IGun.getIGunOrNull(mob.getMainHandItem())!=null,"BR60 bot not equipped");
+                for(int i=0;i<5;i++)controller.tick();
+                controller.recover();
+                for(var fighter:sixtyRoster)if(fighter.bot())test.assertTrue(level.getEntity(fighter.id())==null,"BR60 residual bot");
+                test.assertTrue(!snapshots.hasPending(id)&&player.getInventory().getItem(7).is(Items.EMERALD),"BR60 inventory restoration");
             }catch(IOException|RuntimeException|AssertionError e){
                 if(controller.active().isPresent())try{controller.recover();}catch(IOException|RuntimeException cleanup){e.addSuppressed(cleanup);}
                 throw e;

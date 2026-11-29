@@ -17,7 +17,14 @@ public final class RoyaleTest {
         var z=new GasZone(new Circle(ORIGIN,100),List.of(new Phase(new Circle(new Position(10,0),50),10,20,2),new Phase(new Circle(new Position(50,0),20),0,20,5)));
         ok(z.view().current().radius()==100&&z.view().next().radius()==50);ok(!z.view().closing());for(int i=0;i<10;i++)z.tick();ok(z.view().closing()&&z.view().current().radius()==100);for(int i=0;i<10;i++)z.tick();ok(z.view().current().radius()==75&&z.view().current().center().x()==5);for(int i=0;i<10;i++)z.tick();ok(z.view().damagePerSecond()==5&&z.view().phase()==2);for(int i=0;i<20;i++)z.tick();ok(z.view().current().center().x()==50&&z.view().ticksRemaining()==0);ok(z.outside(ORIGIN));ok(!z.outside(new Position(50,0)));
         reject(()->new Circle(ORIGIN,0));reject(()->new Position(Double.NaN,0));reject(()->new GasZone(new Circle(ORIGIN,10),List.of(new Phase(new Circle(new Position(20,0),2),0,1,1))));
-        for(int size:new int[]{16,32,64,100}){var standard=GasZone.standard(500,size,new Random(size));ok(standard.view().current().radius()==215);ok(standard.view().next().radius()<215);}
+        for(int size:new int[]{16,32,60,64,100}){var standard=GasZone.standard(500,size,new Random(size));ok(standard.view().current().radius()==215);ok(standard.view().next().radius()<215);}
+        for(int squad=1;squad<=4;squad++){
+            var roster=new ArrayList<Fighter>();var positions=new HashMap<UUID,Position>();
+            for(int i=0;i<60;i++){var id=new UUID(1,i+1);roster.add(new Fighter(id,i/squad,i>0));positions.put(id,ORIGIN);}
+            var sixty=new RoyaleMatch(squad,roster,positions,stable());sixty.start();
+            ok(sixty.scores().size()==60);ok(sixty.scores().stream().map(v->v.fighter().team()).distinct().count()==60/squad);
+        }
+        reject(()->GasZone.standard(500,59,new Random(1)));
         var gun=new Gun("base:test",List.of("a","b","c","d","e"));var rng=new Random(8);for(Rarity r:Rarity.values()){int n=RoyaleEconomy.weapon(gun,r,rng).attachments().size();ok(switch(r){case COMMON->n==0;case UNCOMMON->n==1;case RARE->n==2;case EPIC->n==3||n==4;case LEGENDARY->n==5;});}
         var loot=new RoyaleEconomy(List.of("a","b","c","d"),3,List.of(gun),rng);ok(loot.locations().size()==3);String loc=loot.locations().iterator().next();ok(loot.open(loc).isPresent());ok(loot.open(loc).isEmpty());ok(loot.open("invalid").isEmpty());
         var m=match(2);reject(()->m.hit(id(0),id(2),10));m.start();ok(m.view(id(0)).health()==100&&m.view(id(0)).armor()==100&&m.view(id(0)).cash()==0);ok(m.hit(id(0),id(1),200)==0);ok(m.hit(id(2),id(0),120)==120);ok(m.view(id(0)).health()==80&&m.view(id(0)).armor()==0);ticks(m,99);ok(m.view(id(0)).health()==80);m.tick();ok(m.view(id(0)).health()==85);ticks(m,12);ok(m.view(id(0)).health()==100);

@@ -37,7 +37,7 @@ public final class PvpTrialLayoutTest {
             for(var p:map.spawns()){check(layout.cell(p)==AIR);check(layout.cell(new Block(p.x(),p.y()+1,p.z()))==AIR);}
             rejects(()->layout.cell(new Block(b.min().x()-1,b.min().y(),b.min().z())));
             for(var v:map.variants()){
-                int[] counts=v==BR?new int[]{16,32,64,100}:new int[]{2,12,32,v==DOMINATION?32:64};
+                int[] counts=v==BR?new int[]{16,32,60,64,100}:new int[]{2,12,32,v==DOMINATION?32:64};
                 for(int count:counts)for(int squad:v==BR?new int[]{1,2,3,4}:new int[]{0}){
                     var p=plan(v,count,squad);var a=layout.assign(p);
                     check(a.size()==count);check(new HashSet<>(a.values()).size()==count);check(a.equals(layout.assign(p)));
