@@ -85,3 +85,7 @@ Entre deux vagues, sélectionner **Zone sécurisée**, puis faire un clic droit 
 Lors de l’essai depuis le client, les tirs TaCZ ont terminé la première vague et le HUD a affiché cinq éliminations et 500 points. Le retour en survie a restauré l’état d’entrée.
 
 Le test de récupération sur serveur dédié enregistre le monde avec cinq zombies actifs et le kit de partie, puis interrompt le processus. À la reconnexion, la position, les niveaux d’expérience, l’inventaire et l’accessoire Curios retrouvent les valeurs d’avant l’entrée. Le serveur archive la sauvegarde restaurée et écarte les entités de l’ancienne vague au chargement de la dimension de test.
+
+## Préparation des arènes PvP de test
+
+Le mod de tests natifs fournit une dimension séparée `reapxr_native_tests:pvp_trial`. Le GameTest `PvpTrialTerrainTests` construit et vérifie les trois plans provisoires Battle Royale, Domination et Match à mort. Il refuse toute autre dimension, impose l'absence de joueurs dans la dimension lors de la construction et vérifie la reconstruction après modification d'un bloc. Les blocs de butin et de stations sont de simples repères inertes ; aucun conteneur ni achat n'est activé. Ce test ne monte pas de carte importée, ne lance pas de partie et ne modifie pas le bootstrap diagnostic. Le scénario doit encore être compilé et exécuté.

@@ -1,0 +1,46 @@
+package fr.reapxr.nativetest;
+
+import fr.reapxr.games.core.PvpTrialMaps;
+import java.io.IOException;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.level.block.Blocks;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+@GameTestHolder("reapxr_native_tests")
+@PrefixGameTestTemplate(false)
+public final class PvpTrialTerrainTests {
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void dedicatedTrialTerrain(GameTestHelper helper) throws IOException {
+        var maps=PvpTrialMaps.definitions();
+        var level=helper.getLevel().getServer().getLevel(PvpTrialTerrain.DIMENSION);
+        helper.assertTrue(level!=null && level!=helper.getLevel(),"Missing dedicated PvP dimension");
+        try {
+            PvpTrialTerrain.prepare(helper.getLevel(),maps.getFirst());
+            helper.fail("Accepted a non-trial dimension");
+        } catch (IOException expected) {}
+        for (var map:maps) {
+            PvpTrialTerrain.prepare(level,map);
+            for (var spawn:map.spawns()) {
+                var p=PvpTrialTerrain.pos(spawn);
+                helper.assertTrue(level.getBlockState(p).isAir()&&level.getBlockState(p.above()).isAir()
+                        &&!level.getBlockState(p.below()).isAir(),"Obstructed trial spawn");
+            }
+            for (var chest:map.chests())
+                helper.assertTrue(level.getBlockState(PvpTrialTerrain.pos(chest)).is(Blocks.GOLD_BLOCK),"Missing loot marker");
+            for (var station:map.stations())
+                helper.assertTrue(level.getBlockState(PvpTrialTerrain.pos(station)).is(Blocks.EMERALD_BLOCK),"Missing station marker");
+            // Damage a known cell and check that rebuilding restores the exact layout.
+            var damaged=PvpTrialTerrain.pos(map.bounds().min());
+            level.setBlock(damaged,Blocks.AIR.defaultBlockState(),2);
+            try {
+                PvpTrialTerrain.verify(level,map);
+                helper.fail("Accepted damaged terrain");
+            } catch (IOException expected) {}
+            PvpTrialTerrain.prepare(level,map);
+            PvpTrialTerrain.verify(level,map);
+        }
+        helper.succeed();
+    }
+}
