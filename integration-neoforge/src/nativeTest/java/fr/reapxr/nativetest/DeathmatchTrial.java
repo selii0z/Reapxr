@@ -34,6 +34,7 @@ final class DeathmatchTrial {
     private MinecraftDeathmatchTrialPort port;
     private ServerLevel level;
     private ArenaDefinition map;
+    private MapRotation.Variant variant;
     private GeneratedPvpWorkspace workspace;
     private boolean booted;
     private boolean ready;
@@ -52,7 +53,11 @@ final class DeathmatchTrial {
         try {
             var server=event.getServer();
             level=Objects.requireNonNull(server.getLevel(PvpTrialTerrain.DIMENSION));
-            map=PvpTrialMaps.definitions().stream().filter(m->m.id().equals("trial-deathmatch")).findFirst().orElseThrow();
+            variant=MapRotation.Variant.valueOf(System.getProperty("reapxr.pvp.variant","INDIVIDUAL"));
+            if(!Set.of(MapRotation.Variant.INDIVIDUAL,MapRotation.Variant.TEAM,
+                    MapRotation.Variant.DOMINATION,MapRotation.Variant.GRANDE_DOMINATION).contains(variant))
+                throw new IOException("Unsupported arena trial variant");
+            map=PvpTrialMaps.definitions().stream().filter(m->m.variants().contains(variant)).findFirst().orElseThrow();
             server.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false,server);
             var root=server.getWorldPath(LevelResource.ROOT).resolve("reapxr-deathmatch-trial");
             workspace=new GeneratedPvpWorkspace(level,map,root.resolve("generated"));
@@ -135,12 +140,12 @@ final class DeathmatchTrial {
                 var player=c.getSource().getPlayerOrException();
                 try{
                     if(!ready||!controller.available()||player.serverLevel()==level)throw new IOException("Trial unavailable");
-                    var quick=GamesLobby.Settings.quick(MapRotation.Variant.INDIVIDUAL);
+                    var quick=GamesLobby.Settings.quick(variant);
                     var settings=new GamesLobby.Settings(quick.variant(),GamesLobby.Preset.CUSTOM,2,0,
                         quick.difficulty(),true,quick.rules(),Set.of(),false,false,false);
                     var id=controller.launch(new GamesLobby.Plan(settings,Set.of(player.getUUID()),
-                        List.of(new ArenaMatch.Fighter(player.getUUID(),null,false),
-                            new ArenaMatch.Fighter(UUID.randomUUID(),null,true)),List.of(),false,map.id()));
+                        List.of(new ArenaMatch.Fighter(player.getUUID(),settings.teamMatch()?ArenaMatch.Side.BLUE:null,false),
+                            new ArenaMatch.Fighter(UUID.randomUUID(),settings.teamMatch()?ArenaMatch.Side.RED:null,true)),List.of(),false,map.id()));
                     c.getSource().sendSuccess(()->Component.literal("REAPXR trial: "+id),false);return 1;
                 }catch(Exception e){c.getSource().sendFailure(Component.literal(e.toString()));return 0;}
             }))
@@ -153,7 +158,7 @@ final class DeathmatchTrial {
         if(!booted)return;
         if(!ready&&workspace.ready()){
             ready=true;
-            LOG.log(System.Logger.Level.INFO,"Deathmatch trial ready for /reapxr_pvp_trial start");
+            LOG.log(System.Logger.Level.INFO,"Arena trial "+variant+" ready for /reapxr_pvp_trial start");
         }
         if(!ready||controller.faulty())return;
         try{controller.tick();}catch(Exception e){controller.requestRecovery();LOG.log(System.Logger.Level.ERROR,"Trial tick failed",e);}

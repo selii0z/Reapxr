@@ -58,6 +58,22 @@ neoForge {
             systemProperty 'reapxr.pvp.trial', 'true'
             programArgument 'nogui'
         }
+        dominationTrialServer {
+            server()
+            sourceSet = sourceSets.nativeTest
+            gameDirectory = file('run/domination-trial')
+            systemProperty 'reapxr.pvp.trial', 'true'
+            systemProperty 'reapxr.pvp.variant', 'DOMINATION'
+            programArgument 'nogui'
+        }
+        largeDominationTrialServer {
+            server()
+            sourceSet = sourceSets.nativeTest
+            gameDirectory = file('run/large-domination-trial')
+            systemProperty 'reapxr.pvp.trial', 'true'
+            systemProperty 'reapxr.pvp.variant', 'GRANDE_DOMINATION'
+            programArgument 'nogui'
+        }
         client { client(); loadedMods = [mods.reapxr]; gameDirectory = file('run/client') }
         server { server(); loadedMods = [mods.reapxr]; gameDirectory = file('run/server'); programArgument 'nogui' }
     }

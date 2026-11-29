@@ -8,10 +8,10 @@ import java.io.IOException;
 import java.util.*;
 import java.util.function.Supplier;
 
-/** Initial deathmatch port for the native trial only. Reuses the existing match controller
+/** Arena PvP port for the native trial only (deathmatch and domination). Reuses the existing match controller
  * and its single tick loop. The fixture still supplies the dedicated workspace, entity
  * registration, event guards and trustworthy combat/respawn observations.
- * Other modes are rejected until their own native services are wired. */
+ * Battle Royale is rejected until its own native services are wired. */
 public final class MinecraftDeathmatchTrialPort implements MilitaryMatchController.Port {
     public interface Services extends MinecraftPvpTrialSession.Hooks, MinecraftSessionProjection.Controls {
         /** Resolve metadata from a trusted native weapon event, not the client or a guessed gun. */
@@ -46,8 +46,10 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
     @Override public byte[] capture(UUID player)throws IOException{return world.capture(player);}
     @Override public void configure(UUID requested,GamesLobby.Plan plan,ArenaDefinition map)throws IOException{
         if(id!=null)throw new IOException("Previous native match pending cleanup");
-        if(plan.settings().variant()!=MapRotation.Variant.TEAM&&plan.settings().variant()!=MapRotation.Variant.INDIVIDUAL)
-            throw new IOException("Only deathmatch trial is wired");
+        if(!Set.of(MapRotation.Variant.TEAM,MapRotation.Variant.INDIVIDUAL,
+                MapRotation.Variant.DOMINATION,MapRotation.Variant.GRANDE_DOMINATION).contains(plan.settings().variant())
+                ||!map.variants().contains(plan.settings().variant()))
+            throw new IOException("Only compatible arena PvP trial modes are wired");
         id=requested;bounds=map.bounds();
         session.configure(id,plan,map,binding->new MinecraftTrialBotBinding(level,id,map,plan,controller(),this::entity,binding));
         projection=new MinecraftSessionProjection(id,level,map,plan,controller(),session.botBridge(id),null,services);

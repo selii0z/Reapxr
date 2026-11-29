@@ -4,6 +4,7 @@ import fr.reapxr.games.core.*;
 
 import fr.reapxr.games.zombies.ZombieArenaPlan;
 import java.util.HashSet;
+import java.util.TreeSet;
 import net.minecraft.server.level.ServerLevel;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -42,8 +43,10 @@ final class GeneratedPvpWorkspace implements ArenaSessionManager.Workspace {
     private java.util.Set<ZombieArenaPlan.Chunk> chunks(){
         var chunks=new HashSet<ZombieArenaPlan.Chunk>();
         var min=map.bounds().min();var max=map.bounds().max();
-        for(int x=Math.floorDiv(min.x(),16);x<=Math.floorDiv(max.x(),16);x++)
-            for(int z=Math.floorDiv(min.z(),16);z<=Math.floorDiv(max.z(),16);z++)
+        // Entity-ticking chunks require a surrounding FULL neighborhood. Load a
+        // two-chunk halo explicitly instead of relying on asynchronous generation.
+        for(int x=Math.floorDiv(min.x(),16)-2;x<=Math.floorDiv(max.x(),16)+2;x++)
+            for(int z=Math.floorDiv(min.z(),16)-2;z<=Math.floorDiv(max.z(),16)+2;z++)
                 chunks.add(new ZombieArenaPlan.Chunk(x,z));
         return java.util.Set.copyOf(chunks);
     }
@@ -61,7 +64,10 @@ final class GeneratedPvpWorkspace implements ArenaSessionManager.Workspace {
     String readiness(){
         long loaded=map.spawns().stream().filter(p->level.hasChunkAt(PvpTrialTerrain.pos(p))).count();
         long ticking=map.spawns().stream().filter(p->level.isPositionEntityTicking(PvpTrialTerrain.pos(p))).count();
-        return "loaded="+loaded+"/"+map.spawns().size()+", entity-ticking="+ticking;
+        var missing=new TreeSet<String>();
+        for(var p:map.spawns())if(!level.isPositionEntityTicking(PvpTrialTerrain.pos(p)))
+            missing.add(Math.floorDiv(p.x(),16)+":"+Math.floorDiv(p.z(),16));
+        return "loaded="+loaded+"/"+map.spawns().size()+", entity-ticking="+ticking+", missing chunks="+missing;
     }
     void closeWarmup()throws IOException{
         if(!warming)return;

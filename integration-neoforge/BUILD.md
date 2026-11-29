@@ -103,3 +103,7 @@ Cette instance utilise un monde de test distinct (`run/deathmatch-trial`) et des
 ### Particularité du serveur GameTest
 
 Le serveur GameTest vanilla ne charge que les trois dimensions vanilla. Le test de matérialisation utilise donc exclusivement le Nether jetable du processus GameTest (sans joueur). Cette voie est inaccessible sur un serveur dédié normal. Le scénario dédié Match à mort exige toujours la dimension `reapxr_native_tests:pvp_trial`, et vérifie son terrain au démarrage avant d'autoriser une partie. Les deux parcours restent distincts.
+
+## Scénarios Domination expérimentaux
+
+Les tâches `runDominationTrialServer` et `runLargeDominationTrialServer` réutilisent le port PvP et la commande `/reapxr_pvp_trial start`. Elles démarrent chacune dans un dossier de monde distinct, avec un humain bleu contre un bot rouge et respectivement trois ou cinq objectifs. Les paramètres NeoForge/TaCZ sont identiques au Match à mort. Ces modes ne sont pas encore validés en jeu, ne constituent pas une activation de production et ne présentent pas encore les couleurs d'objectifs dans un HUD natif. Le test de duel reste bloqué par la disponibilité des chunks pour les entités ; le halo de chargement est une correction candidate, pas une preuve de résolution.
