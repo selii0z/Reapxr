@@ -89,3 +89,13 @@ Le test de récupération sur serveur dédié enregistre le monde avec cinq zomb
 ## Préparation des arènes PvP de test
 
 Le mod de tests natifs fournit une dimension séparée `reapxr_native_tests:pvp_trial`. Le GameTest `PvpTrialTerrainTests` construit et vérifie les trois plans provisoires Battle Royale, Domination et Match à mort. Il refuse toute autre dimension, impose l'absence de joueurs dans la dimension lors de la construction et vérifie la reconstruction après modification d'un bloc. Les blocs de butin et de stations sont de simples repères inertes ; aucun conteneur ni achat n'est activé. Ce test ne monte pas de carte importée, ne lance pas de partie et ne modifie pas le bootstrap diagnostic. Le scénario doit encore être compilé et exécuté.
+
+## Lancer le Match à mort de test
+
+Après la compilation native, depuis `integration-neoforge` :
+
+```sh
+./gradlew runDeathmatchTrialServer -Pneo_version=21.1.249 -Ptacz_jar="$PWD/.gradle/reapxr/tacz-neoforge-1.21.1-1.2.0.jar"
+```
+
+Cette instance utilise un monde de test distinct (`run/deathmatch-trial`) et des profils séparés. Connecter un client de développement doté de TaCZ 1.2.0 et Curios 9.5.1. En tant qu'opérateur, conserver quelques objets de survie puis lancer `/reapxr_pvp_trial start`. Le scénario prévu est un duel individuel contre un bot, avec trois secondes d'introduction. Utiliser `/reapxr_pvp_trial stop` pour interrompre et vérifier la restitution exacte des objets, la position et le mode de jeu. Vérifier également l'absence de bot résiduel. Ce parcours n'a pas encore été exécuté. Le JAR de production reste désactivé ; les tests automatisés ne remplacent pas une validation réelle sur AllTheMons.

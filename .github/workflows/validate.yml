@@ -35,3 +35,6 @@ jobs:
       - name: Compile native test scenarios
         working-directory: integration-neoforge
         run: ./gradlew --no-daemon compileNativeTestJava -Pneo_version=21.1.249 -Ptacz_jar="$PWD/.gradle/reapxr/tacz-neoforge-1.21.1-1.2.0.jar"
+      - name: Execute Minecraft native GameTests
+        working-directory: integration-neoforge
+        run: ./gradlew --no-daemon runGameTestServer -Pneo_version=21.1.249 -Ptacz_jar="$PWD/.gradle/reapxr/tacz-neoforge-1.21.1-1.2.0.jar"
