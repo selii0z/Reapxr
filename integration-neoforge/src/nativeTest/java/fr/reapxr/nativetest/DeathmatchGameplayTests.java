@@ -1,0 +1,153 @@
+package fr.reapxr.nativetest;
+
+import fr.reapxr.games.core.*;
+import fr.reapxr.games.neoforge.*;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.LevelResource;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.time.Clock;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
+
+/** Unlike the lifecycle fixtures, this test waits for actual entity, navigation,
+ * TaCZ operator and projectile ticks. No synthetic controller.hit calls. */
+@GameTestHolder("reapxr_native_tests")
+@PrefixGameTestTemplate(false)
+public final class DeathmatchGameplayTests {
+    @GameTest(template="empty",timeoutTicks=2400)
+    public static void realBotCombat(GameTestHelper test){
+        // The other scenarios use the same disposable Nether and finish by tick 1600.
+        test.runAfterDelay(1750,()->{
+            var server=test.getLevel().getServer();
+            var level=Objects.requireNonNull(server.getLevel(Level.NETHER));
+            var map=PvpTrialMaps.definitions().stream().filter(m->m.id().equals("trial-deathmatch")).findFirst().orElseThrow();
+            var root=server.getWorldPath(LevelResource.ROOT).resolve("reapxr-native-tests").resolve(UUID.randomUUID().toString());
+            var workspace=GeneratedPvpWorkspace.forGameTest(level,map,root.resolve("generated"));
+            try{workspace.warm();awaitChunks(test,level,map,root,workspace,20);}
+            catch(IOException e){throw new UncheckedIOException(e);}
+        });
+    }
+    private static void awaitChunks(GameTestHelper test,ServerLevel level,ArenaDefinition map,java.nio.file.Path root,
+                                    GeneratedPvpWorkspace workspace,int attempts){
+        test.runAfterDelay(10,()->{
+            if(!workspace.ready()&&attempts>1){awaitChunks(test,level,map,root,workspace,attempts-1);return;}
+            try{
+                if(!workspace.ready())throw new IOException("Real combat chunks not ready: "+workspace.readiness());
+                new Trial(test,level,map,root,workspace).start();
+            }catch(IOException|RuntimeException e){
+                try{workspace.closeWarmup();}catch(IOException cleanup){e.addSuppressed(cleanup);}
+                throw new IllegalStateException("Real combat setup failed",e);
+            }
+        });
+    }
+    private static final class Trial {
+        final GameTestHelper test;
+        final ServerLevel level;
+        final ArenaDefinition map;
+        final GeneratedPvpWorkspace workspace;
+        final ServerPlayer player;
+        final UUID id,botId=UUID.randomUUID();
+        final ServerLevel origin;
+        final net.minecraft.world.phys.Vec3 originPos;
+        final SurvivalSnapshotStore snapshots;
+        final MilitaryProfileStore store;
+        final MilitaryMatchController controller;
+        final TaCZNativeHooks hooks;
+        MilitaryBotEntity bot;
+        net.minecraft.world.phys.Vec3 startPos;
+        int magazine,steps,initialDeaths;
+        boolean moved,shot,hit,dead,respawned,registered,closed;
+        Trial(GameTestHelper test,ServerLevel level,ArenaDefinition map,java.nio.file.Path root,GeneratedPvpWorkspace workspace)throws IOException{
+            this.test=test;this.level=level;this.map=map;this.workspace=workspace;
+            player=InventoryTests.connectedPlayer(test,"ReapxrRealCombat");
+            id=player.getUUID();origin=player.serverLevel();originPos=player.position();
+            player.getInventory().clearContent();player.getInventory().setItem(7,new ItemStack(Items.EMERALD,17));player.getInventory().selected=7;
+            snapshots=new SurvivalSnapshotStore(root.resolve("pending"));
+            var slots=MinecraftModSlotRegistry.forInstalledMods(Set.of(),Map.of());
+            var maps=new ArenaSessionManager(workspace,level.dimension().location().toString(),List.of(map));
+            var catalog=ArmoryCatalog.base();
+            store=new MilitaryProfileStore(root.resolve("profiles"));
+            var progress=new MilitaryProgressService(store,catalog,rank->100,WeaponProgress::proposedCurve);
+            var ref=new AtomicReference<MilitaryMatchController>();
+            var port=new MinecraftDeathmatchTrialPort(level,maps,ref::get,snapshots,slots,catalog,new DeathmatchTrial.Services(level,map));
+            controller=new MilitaryMatchController(port,maps,snapshots,store,progress,catalog,level.dimension().location().toString(),Clock.systemUTC(),new Random(7),2);
+            ref.set(controller);
+            var binding=new MinecraftTrialCombatBinding(level.getServer(),controller,Clock.systemUTC());
+            hooks=new TaCZNativeHooks(s->s==level.getServer()?binding:null);
+        }
+        void start()throws IOException{
+            try{
+                controller.recoverBoot();
+                hooks.register(NeoForge.EVENT_BUS);registered=true;
+                var rules=new ArenaMatch.Rules(ArenaMatch.Variant.INDIVIDUAL,30,12000,100,false,100);
+                var settings=new GamesLobby.Settings(MapRotation.Variant.INDIVIDUAL,GamesLobby.Preset.CUSTOM,2,0,
+                    BotDifficulty.ELITE,true,rules,Set.of(),false,false,false);
+                controller.launch(new GamesLobby.Plan(settings,Set.of(id),List.of(new ArenaMatch.Fighter(id,null,false),
+                    new ArenaMatch.Fighter(botId,null,true)),List.of(),false,map.id()));
+                bot=(MilitaryBotEntity)level.getEntity(botId);
+                if(bot==null)throw new IOException("Missing native bot");
+                startPos=bot.position();
+                magazine=TaCZBotWeapons.ammo(bot).magazine();
+                initialDeaths=0;
+                next();
+            }catch(IOException|RuntimeException failure){
+                try{close();}catch(IOException cleanup){failure.addSuppressed(cleanup);}
+                throw failure;
+            }
+        }
+        void next(){
+            test.runAfterDelay(1,()->{
+                try{
+                    controller.tick();steps++;
+                    if(controller.faulty()||controller.active().isEmpty())throw new IOException("Unexpected end of combat trial");
+                    if(steps<=65&&bot.position().distanceToSqr(startPos)>1)moved=true;
+                    // At first exercise natural patrol movement, then set a deterministic,
+                    // unobstructed close-range encounter in the existing spawn lane.
+                    if(steps==65){
+                        var p=map.spawns().getFirst();
+                        bot.moveTo(p.x()+.5,p.y(),p.z()+.5,0,0);
+                        bot.getNavigation().stop();
+                        if(!player.teleportTo(level,p.x()+.5,p.y(),p.z()+4.5,Set.of(),0,0))
+                            throw new IOException("Could not place native combat target");
+                        magazine=TaCZBotWeapons.ammo(bot).magazine();
+                    }
+                    if(steps>65){
+                        var view=controller.hud(id).orElseThrow().view();
+                        if(TaCZBotWeapons.ammo(bot).magazine()<magazine)shot=true;
+                        if(view.health()<view.maxHealth()||view.deaths()>initialDeaths)hit=true;
+                        if(view.deaths()>initialDeaths)dead=true;
+                        if(dead&&view.health()>0&&!player.isSpectator())respawned=true;
+                        if(moved&&shot&&hit&&dead&&respawned){
+                            close();
+                            test.assertTrue(player.serverLevel()==origin&&player.position().distanceToSqr(originPos)<.01
+                                &&player.getInventory().getItem(7).is(Items.EMERALD)&&player.getInventory().getItem(7).getCount()==17
+                                &&!snapshots.hasPending(id),"Real combat recovery failed");
+                            test.succeed();return;
+                        }
+                    }
+                    if(steps>=350)throw new IOException("Native gameplay incomplete: moved="+moved+", fired="+shot+", hit="+hit+", died="+dead+", respawned="+respawned);
+                    next();
+                }catch(IOException|RuntimeException|AssertionError failure){
+                    try{close();}catch(IOException cleanup){failure.addSuppressed(cleanup);}
+                    throw new IllegalStateException("Real bot combat at tick "+steps+": "+failure,failure);
+                }
+            });
+        }
+        void close()throws IOException{
+            if(closed)return;closed=true;
+            if(registered)NeoForge.EVENT_BUS.unregister(hooks);
+            try{if(controller.active().isPresent())controller.recover();}
+            finally{try{store.close();}finally{workspace.closeWarmup();}}
+        }
+    }
+}

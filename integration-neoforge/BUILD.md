@@ -189,3 +189,7 @@ Filtre des entités dans la seule dimension REAPXR (créatures étrangères refu
 ### Alpha 4 — reprise Match à mort, étape 1
 
 Les départs FFA utilisent un espacement maximal progressif au lieu de remplir les premières colonnes de la grille. Les bots réutilisent les chemins actifs, abandonnent pendant 100 ticks une destination impossible ou sans déplacement constaté après 40 ticks, et filtrent ces sites de leurs perceptions. Une cible visible hors portée peut orienter un déplacement FFA vers un point de patrouille rapproché ; aucun tir hors portée. Les orientations visuelles ne subissent plus la dispersion aléatoire du tir. Les perceptions utilisent une seule vue de la liste des combattants par observation. Tests de répartition et de décision ajoutés ; comportement réel et équilibre à confirmer sur client.
+
+### Alpha 5 — validation d'une vraie boucle de combat
+
+Ajout d'un GameTest natif différé après les autres scénarios. Il lance un FFA isolé, laisse le serveur faire ses vrais ticks (navigation, opérateur TaCZ, projectiles), observe le déplacement spontané, puis place un duel à courte distance dans un couloir libre. Le test exige une consommation réelle de munitions, des dégâts via les événements TaCZ, une élimination, une réapparition et la restauration de la survie. Aucun appel de dégâts synthétique. Le test est une nouvelle barrière CI : il peut révéler des défauts de l'IA ou du pont TaCZ. Il ne valide ni le rendu, ni un client réseau réel, ni les combats AllTheMons.
