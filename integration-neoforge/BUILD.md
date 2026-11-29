@@ -185,3 +185,7 @@ Le journal du premier essai utilisateur montre que le serveur AllTheMons s'arrê
 ### Alpha 3 — premiers retours AllTheMons
 
 Filtre des entités dans la seule dimension REAPXR (créatures étrangères refusées, combattants et projectiles autorisés), repli de respawn après 40 ticks si aucun point hors vue n'existe, conservation des contrôles de collision et occupation, verrouillage de cible et de destination de patrouille, réutilisation des chemins actifs, hitmarker sans fond et libellés lisibles. Ces corrections sont candidates : les quatre problèmes constatés en jeu devront être retestés sur AllTheMons.
+
+### Alpha 4 — reprise Match à mort, étape 1
+
+Les départs FFA utilisent un espacement maximal progressif au lieu de remplir les premières colonnes de la grille. Les bots réutilisent les chemins actifs, abandonnent pendant 100 ticks une destination impossible ou sans déplacement constaté après 40 ticks, et filtrent ces sites de leurs perceptions. Une cible visible hors portée peut orienter un déplacement FFA vers un point de patrouille rapproché ; aucun tir hors portée. Les orientations visuelles ne subissent plus la dispersion aléatoire du tir. Les perceptions utilisent une seule vue de la liste des combattants par observation. Tests de répartition et de décision ajoutés ; comportement réel et équilibre à confirmer sur client.

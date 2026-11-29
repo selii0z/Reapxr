@@ -35,12 +35,16 @@ public final class TaCZBotWeapons {
         if(!bot.militaryActive()||!target.isAlive()||bot.level()!=target.level()||!bot.hasLineOfSight(target)||!Double.isFinite(error)||error<1||error>14)return;
         // Friendly/arena membership must already be revalidated by MinecraftBotWorld.
         var op=IGunOperator.fromLivingEntity(bot);var a=ammo(bot);if(a.busy()||a.magazine()==0||op.getSynShootCoolDown()>0)return;
-        var delta=target.getEyePosition().subtract(bot.getEyePosition());
+        // Track the body smoothly; random spread applies to the actual virtual shot,
+        // not to the rendered head direction every time the scheduler runs.
+        var delta=target.position().add(0,target.getBbHeight()*.65,0).subtract(bot.getEyePosition());
         double horizontal=Math.hypot(delta.x,delta.z);if(delta.lengthSqr()<.001)return;
         float pitch=(float)(-Math.toDegrees(Math.atan2(delta.y,horizontal))+(bot.getRandom().nextDouble()*2-1)*error);
         float yaw=(float)(Math.toDegrees(Math.atan2(delta.z,delta.x))-90+(bot.getRandom().nextDouble()*2-1)*error);
         pitch=Math.max(-90,Math.min(90,pitch));final float p=pitch,y=yaw;
-        bot.setXRot(p);bot.setYRot(y);bot.setYHeadRot(y);
+        float visualYaw=(float)(Math.toDegrees(Math.atan2(delta.z,delta.x))-90);
+        float visualPitch=(float)-Math.toDegrees(Math.atan2(delta.y,horizontal));
+        bot.setXRot(visualPitch);bot.setYRot(visualYaw);bot.setYHeadRot(visualYaw);bot.setYBodyRot(visualYaw);
         ShootResult result=op.shoot(()->p,()->y);
         if(result==ShootResult.NEED_BOLT)op.bolt();
         else if(result==ShootResult.NOT_DRAW||result==ShootResult.NOT_GUN||result==ShootResult.ID_NOT_EXIST||result==ShootResult.UNKNOWN_FAIL)throw new IOException("TaCZ bot shot refused: "+result);

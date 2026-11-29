@@ -45,13 +45,13 @@ jobs:
         run: |
           ./gradlew --no-daemon jar stageExperimentalDependencies -Pdiagnostic_jar=true -Pneo_version=21.1.249 -Ptacz_jar="$PWD/.gradle/reapxr/tacz-neoforge-1.21.1-1.2.0.jar"
           python3 package-experimental.py
-      - name: Verify installed alpha3 on a fresh NeoForge dedicated server
+      - name: Verify installed alpha4 on a fresh NeoForge dedicated server
         run: python3 integration-neoforge/smoke-dedicated.py --installed
       - name: Retain boot-verified experimental candidate (not released)
         uses: actions/upload-artifact@v4
         with:
-          name: REAPXR-alpha3-experimental-boot-verified
+          name: REAPXR-alpha4-experimental-boot-verified
           path: |
-            integration-neoforge/build/libs/REAPXR-0.1.0-alpha3-experimental.jar
-            integration-neoforge/build/libs/REAPXR-0.1.0-alpha3-experimental.jar.sha256
+            integration-neoforge/build/libs/REAPXR-0.1.0-alpha4-experimental.jar
+            integration-neoforge/build/libs/REAPXR-0.1.0-alpha4-experimental.jar.sha256
           if-no-files-found: error

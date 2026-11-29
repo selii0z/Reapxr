@@ -77,7 +77,13 @@ public final class PvpTrialLayout {
                     if(f.side()==null)throw new IllegalArgumentException("Missing team");
                     if(f.side()==ArenaMatch.Side.BLUE)put(result,f.id(),slots.get(blue++));
                     else put(result,f.id(),slots.get(slots.size()-1-red++));
-                } else put(result,f.id(),slots.get(blue++));
+                } else {
+                    // FFA starts should cover the arena, not the first two spawn columns.
+                    var next=result.isEmpty()?slots.getFirst():slots.stream().max(Comparator
+                        .comparingLong((Block p)->result.values().stream().mapToLong(q->distance(p,q)).min().orElse(0))
+                        .thenComparingInt(Block::x).thenComparingInt(Block::z)).orElseThrow();
+                    put(result,f.id(),next);slots.remove(next);
+                }
             }
             if(settings.teamMatch()&&(blue!=count/2||red!=count/2))throw new IllegalArgumentException("Unbalanced teams");
         }

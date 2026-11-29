@@ -56,6 +56,13 @@ public final class PvpTrialLayoutTest {
                 var unbalanced=p.arena().stream().map(f->new ArenaMatch.Fighter(f.id(),ArenaMatch.Side.BLUE,f.bot())).toList();
                 rejects(()->layout.assign(new GamesLobby.Plan(p.settings(),p.humans(),unbalanced,List.of(),false)));
                 var solo=plan(INDIVIDUAL,12,0);
+                var distributed=layout.assign(solo).values();
+                check(distributed.stream().mapToInt(Block::x).max().orElseThrow()-distributed.stream().mapToInt(Block::x).min().orElseThrow()>=42);
+                check(distributed.stream().mapToInt(Block::z).max().orElseThrow()-distributed.stream().mapToInt(Block::z).min().orElseThrow()>=42);
+                for(var a:distributed)for(var b2:distributed)if(!a.equals(b2))
+                    check(Math.hypot(a.x()-b2.x(),a.z()-b2.z())>=14);
+                var duel=layout.assign(plan(INDIVIDUAL,2,0)).values().stream().toList();
+                check(Math.hypot(duel.get(0).x()-duel.get(1).x(),duel.get(0).z()-duel.get(1).z())>=60);
                 var tagged=solo.arena().stream().map(f->new ArenaMatch.Fighter(f.id(),ArenaMatch.Side.RED,f.bot())).toList();
                 rejects(()->layout.assign(new GamesLobby.Plan(solo.settings(),solo.humans(),tagged,List.of(),false)));
             }

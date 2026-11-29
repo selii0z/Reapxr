@@ -44,6 +44,11 @@ public final class BotBrainTest {
         ok(patrol.decide(walk.get()).site().orElseThrow().equals("one"));
         walk.t=2;walk.pos=FAR;
         ok(patrol.decide(walk.get()).site().orElseThrow().equals("two"));
+        var approach=brain(Personality.AGGRESSIF,BotDifficulty.NORMAL);var longRange=new Frame();
+        longRange.enemies=List.of(new Enemy(ENEMY,new Pos(60,0,0),true));
+        longRange.sites=List.of(site("away",PATROL,new Pos(-8,0,0)),site("towards",PATROL,new Pos(20,0,0)));
+        var approachPlan=approach.decide(longRange.get());
+        ok(approachPlan.action()==MOVE&&approachPlan.site().orElseThrow().equals("towards"));
         Frame f=new Frame();f.allies=List.of(new Ally(ALLY,NEAR,false));f.enemies=List.of(new Enemy(ALLY,NEAR,true));reject(f::get);f.enemies=List.of();f.allies=List.of();
         f.ammo=0;ok(brain(Personality.PRUDENT,BotDifficulty.NORMAL).decide(f.get()).action()==RELOAD);
         f.ammo=30;f.hp=20;f.sites=List.of(site("cover",COVER,FAR));ok(brain(Personality.AGGRESSIF,BotDifficulty.NORMAL).decide(f.get()).site().orElseThrow().equals("cover"));

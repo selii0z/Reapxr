@@ -69,10 +69,12 @@ final class MinecraftTrialBotBinding implements MinecraftBotWorld.Binding {
             return Optional.empty();
         var enemies=new ArrayList<BotBrain.Enemy>();var allies=new ArrayList<BotBrain.Ally>();
         var here=pos(actor);
+        var physical=new HashMap<UUID,PhysicalMatchFrame.Member>();
+        for(var member:controller.physicalRoster(session))if(member.active())physical.put(member.fighter(),member);
         for(UUID id:roster.keySet().stream().sorted().toList()){
             if(id.equals(actor.getUUID()))continue;
             var target=entities.entity(id,false).orElse(null);
-            var life=controller.physicalRoster(session).stream().filter(m->m.fighter().equals(id)&&m.active()).findFirst().orElse(null);
+            var life=physical.get(id);
             if(life==null)continue;
             if(target==null||target.isInvisible()||actor.distanceToSqr(target)>90*90
                     ||!actor.hasLineOfSight(target)||smokeObscures(eye(actor),eye(target)))continue;
@@ -108,7 +110,7 @@ final class MinecraftTrialBotBinding implements MinecraftBotWorld.Binding {
             }
         }
         var starts=map.spawns();
-        int offset=Math.floorMod(actor.getUUID().hashCode()+(int)(tick/100),starts.size());
+        int offset=Math.floorMod(actor.getUUID().hashCode()+(int)(tick/200),starts.size());
         for(int i=0;i<starts.size()&&sites.size()<6;i++){
             int index=(offset+i)%starts.size();var p=starts.get(index);
             var dest=new BotBrain.Pos(p.x()+.5,p.y(),p.z()+.5);

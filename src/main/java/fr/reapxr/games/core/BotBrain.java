@@ -90,6 +90,18 @@ public final class BotBrain {
         if(p.mode==Mode.DOMINATION){var objective=closest(p,personality==Personality.SOUTIEN?SiteKind.DEFEND:SiteKind.CAPTURE);if(objective.isEmpty())objective=closest(p,personality==Personality.SOUTIEN?SiteKind.CAPTURE:SiteKind.DEFEND);if(objective.isPresent())return site(objective.get(),p.pos);}
         if(p.mode==Mode.ROYALE){List<SiteKind> order=switch(personality){case BUTIN->List.of(SiteKind.LOOT,SiteKind.DROP,SiteKind.BUY,SiteKind.CONTRACT);case SOUTIEN->List.of(SiteKind.REGROUP,SiteKind.BUY,SiteKind.CONTRACT,SiteKind.LOOT,SiteKind.DROP);case AGGRESSIF->List.of(SiteKind.CONTRACT,SiteKind.DROP,SiteKind.LOOT,SiteKind.BUY);case PRUDENT,PRECISION->List.of(SiteKind.BUY,SiteKind.LOOT,SiteKind.CONTRACT,SiteKind.DROP);};for(var k:order){var s=closest(p,k);if(s.isPresent())return site(s.get(),p.pos);}}
         if(p.ammo<p.reserve/4&&p.ammo<5&&p.reserve>0)return action(Action.RELOAD,"low magazine");
+        // Visible opponents beyond the weapon's effective range are not invisible.
+        // In arena modes, approach a supplied nearby patrol waypoint instead of
+        // endlessly pacing the original spawn column. Never fire beyond the range.
+        if(p.mode==Mode.DEATHMATCH&&p.ammo>0&&enemy.isEmpty()){
+            var distant=p.enemies.stream().min(Comparator.comparingDouble(e->p.pos.distance(e.pos)));
+            if(distant.isPresent()){
+                var target=distant.get().pos;
+                var advance=p.sites.stream().filter(s->s.kind==SiteKind.PATROL&&s.available&&p.pos.distance(s.pos)>2&&s.pos.distance(target)+3<p.pos.distance(target))
+                    .min(Comparator.comparingDouble(s->s.pos.distance(target)));
+                if(advance.isPresent())return site(advance.get(),p.pos);
+            }
+        }
         // Investigate only a remembered observation, never shoot a hidden target. Adapter must validate path.
         if(lastKnown!=null&&p.tick-lastSeen<=tuning.memoryTicks&&personality==Personality.AGGRESSIF&&safe(p,lastKnown)&&p.pos.distance(lastKnown)>2)return move(lastKnown,"last observed position");
         var patrol=p.sites.stream().filter(s->s.kind==SiteKind.PATROL&&s.available&&safe(p,s.pos)&&p.pos.distance(s.pos)>2).toList();
