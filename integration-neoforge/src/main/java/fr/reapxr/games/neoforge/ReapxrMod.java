@@ -10,6 +10,10 @@ import net.neoforged.neoforge.common.NeoForge;
 @Mod(ReapxrMod.ID)
 public final class ReapxrMod {
     public static final String ID="reapxr";
+    private static volatile MilitaryPayloads.ServerEndpoint militaryServer=(player,listener,bytes)->Optional.empty();
+    private static volatile MilitaryPayloads.ClientEndpoint militaryClient=(listener,bytes)->{};
+    public static void bindMilitaryServer(MilitaryPayloads.ServerEndpoint endpoint){militaryServer=Objects.requireNonNull(endpoint);}
+    public static void bindMilitaryClient(MilitaryPayloads.ClientEndpoint endpoint){militaryClient=Objects.requireNonNull(endpoint);}
     private static volatile MilitaryPayloads.ClientEndpoint trialHud=(listener,bytes)->{};
     public static void bindTrialHud(MilitaryPayloads.ClientEndpoint endpoint){trialHud=Objects.requireNonNull(endpoint);}
     private static volatile ZombieHudPayloads.ClientEndpoint zombieHud = (listener, bytes) -> {};
@@ -30,6 +34,7 @@ public final class ReapxrMod {
 
     public ReapxrMod(IEventBus modBus){
         MilitaryEntities.register(modBus);
+        modBus.addListener(new MilitaryPayloads((p,l,b)->militaryServer.receive(p,l,b),(l,b)->militaryClient.receive(l,b))::register);
         modBus.addListener(new MilitaryTrialHudPayloads((listener,bytes)->trialHud.receive(listener,bytes))::register);
         modBus.addListener(new ZombieHudPayloads((listener, bytes) -> zombieHud.receive(listener, bytes))::register);
         modBus.addListener(new ZombieShopPayloads(

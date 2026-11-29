@@ -271,6 +271,36 @@ public final class RoyaleLifecycleTests {
                 controller.recover();
                 for(var fighter:sixtyRoster)if(fighter.bot())test.assertTrue(level.getEntity(fighter.id())==null,"BR60 residual bot");
                 test.assertTrue(!snapshots.hasPending(id)&&player.getInventory().getItem(7).is(Items.EMERALD),"BR60 inventory restoration");
+                // Exercise the same authenticated runtime/network path as the GUI.
+                var parties=new PartyRegistry();
+                var lobby=new GamesLobby(parties,catalog,()->new GamesLobby.Policy(Set.of(GameCoordinator.Mode.BATTLE_ROYALE),100,100),
+                    controller::catalog,p->server.getPlayerList().getPlayer(p)!=null,controller::available,
+                    p->controller.launch(new GamesLobby.Plan(p.settings(),p.humans(),p.arena(),p.royale(),false,p.mapId())));
+                var runtime=new MilitaryRuntimeBinding(controller,new GamesNetwork(lobby,controller::active,controller));
+                runtime.start();
+                var listener=player.connection;
+                test.assertTrue(runtime.login(id,listener)==ServerMatchLifecycle.LoginDisposition.NORMAL,"Menu login rejected");
+                var state=new GamesNetwork.ClientState();
+                var open=GamesWire.encodeRequest(new GamesWire.Open());
+                test.assertTrue(runtime.receive(id,new Object(),open).isEmpty(),"Foreign listener admitted");
+                state.accept(runtime.receive(id,listener,open).orElseThrow());
+                var draft=state.lobby().orElseThrow().draft();
+                var configure=new GamesWire.Configure(draft.token(),draft.revision(),GamesLobby.Settings.quick(MapRotation.Variant.BR));
+                state.accept(runtime.receive(id,listener,GamesWire.encodeRequest(configure)).orElseThrow());
+                var ready=state.lobby().orElseThrow();test.assertTrue(ready.canLaunch(),"Menu BR60 unavailable");
+                draft=ready.draft();
+                state.accept(runtime.receive(id,listener,GamesWire.encodeRequest(new GamesWire.Launch(draft.token(),draft.revision(),map.id()))).orElseThrow());
+                var menuSession=state.started().orElseThrow();
+                for(int i=0;i<35;i++)runtime.tick();
+                for(var packet:runtime.hud(id,listener))state.accept(packet);
+                test.assertTrue(state.hud().orElseThrow().session().equals(menuSession)&&state.hud().orElseThrow().view().alive()==60,"Menu HUD missing");
+                test.assertTrue(state.tactical().isPresent(),"Menu tactical update missing");
+                runtime.recover();
+                for(int i=0;i<5;i++)runtime.tick();
+                for(var packet:runtime.hud(id,listener))state.accept(packet);
+                test.assertTrue(state.hud().isEmpty()&&state.tactical().isEmpty(),"Menu HUD not cleared");
+                runtime.stop();
+                test.assertTrue(!snapshots.hasPending(id),"Menu recovery pending");
             }catch(IOException|RuntimeException|AssertionError e){
                 if(controller.active().isPresent())try{controller.recover();}catch(IOException|RuntimeException cleanup){e.addSuppressed(cleanup);}
                 throw e;

@@ -38,8 +38,7 @@ final class DeathmatchTrial {
     private GeneratedPvpWorkspace workspace;
     private boolean booted;
     private boolean ready;
-    private long hudSequence,hudTick;
-    private final Map<UUID,Object> hudRecipients=new HashMap<>();
+    private MilitaryRuntimeBinding runtime;
     private final Clock clock=Clock.systemUTC();
     private static final System.Logger LOG=System.getLogger("REAPXR/DeathmatchTrial");
 
@@ -83,7 +82,21 @@ final class DeathmatchTrial {
             bus.register(new CuriosInventoryHooks());
             var combat=new MinecraftTrialCombatBinding(server,controller,clock);
             new TaCZNativeHooks(candidate->candidate==server?combat:null).register(bus);
-            controller.recoverBoot();
+            var parties=new PartyRegistry();
+            var lobby=new GamesLobby(parties,catalog,
+                ()->new GamesLobby.Policy(Set.of(GameCoordinator.Mode.BATTLE_ROYALE,GameCoordinator.Mode.DOMINATION,GameCoordinator.Mode.MATCH_A_MORT),100,100),
+                controller::catalog,id->server.getPlayerList().getPlayer(id)!=null,
+                ()->ready&&controller.available(),
+                plan->{
+                    if(!ready||!map.variants().contains(plan.settings().variant()))throw new IOException("Trial mode unavailable");
+                    // Preserve trial isolation: menu launches use the same validated plan,
+                    // but do not grant progression from generated test arenas.
+                    return controller.launch(new GamesLobby.Plan(plan.settings(),plan.humans(),plan.arena(),plan.royale(),false,plan.mapId()));
+                });
+            runtime=new MilitaryRuntimeBinding(controller,new GamesNetwork(lobby,controller::active,controller));
+            runtime.start();
+            ReapxrMod.bindMilitaryServer((p,listener,bytes)->p.getServer()==server&&ready
+                ?runtime.receive(p.getUUID(),listener,bytes):Optional.empty());
             // The dedicated run must validate its actual custom dimension; the
             // GameTest Nether fallback is deliberately inaccessible here.
             workspace.warm();
@@ -248,6 +261,12 @@ final class DeathmatchTrial {
     }
     private void commands(RegisterCommandsEvent event){
         registerRoyaleCommands(event);
+        // Advertise the actual trial endpoint independently of OP permissions.
+        // On the diagnostic-only server this command is absent and the UI remains locked.
+        event.getDispatcher().register(Commands.literal("reapxr_trial_menu").executes(c->{
+            c.getSource().sendSuccess(()->Component.literal(ready?"REAPXR : ouvre /reapxr":"REAPXR : préparation de l'arène"),false);
+            return ready?1:0;
+        }));
         event.getDispatcher().register(Commands.literal("reapxr_pvp_trial").requires(s->s.hasPermission(2))
             .then(Commands.literal("start").executes(c->{
                 var player=c.getSource().getPlayerOrException();
@@ -273,7 +292,7 @@ final class DeathmatchTrial {
                 }catch(Exception e){c.getSource().sendFailure(Component.literal(e.toString()));return 0;}
             }))
             .then(Commands.literal("stop").executes(c->{
-                try{if(!ready)throw new IOException("Trial unavailable");controller.recover();return 1;}
+                try{if(!ready)throw new IOException("Trial unavailable");runtime.recover();return 1;}
                 catch(Exception e){c.getSource().sendFailure(Component.literal(e.toString()));return 0;}
             })));
     }
@@ -285,41 +304,23 @@ final class DeathmatchTrial {
         }
         if(!ready)return;
         try{
-            if(!controller.faulty())controller.tick();
-            if(++hudTick%5==0)publishHud();
-        }catch(Exception e){controller.requestRecovery();LOG.log(System.Logger.Level.ERROR,"Trial tick failed",e);}
-    }
-    private void publishHud()throws IOException{
-        var server=level.getServer();
-        var next=new HashMap<UUID,Object>();
-        var active=controller.active().orElse(null);
-        if(!controller.faulty()&&active!=null&&active.phase()==GameCoordinator.Phase.RUNNING)
-            for(UUID viewer:active.players()){
-                var player=server.getPlayerList().getPlayer(viewer);
-                if(player==null||player.serverLevel()!=level||!MilitaryTrialHudPayloads.available(player))continue;
-                var snapshot=controller.hud(viewer);
-                if(snapshot.isEmpty())continue;
-                MilitaryTrialHudPayloads.send(player,new GamesWire.Envelope(++hudSequence,snapshot.get()));
-                var tactical=controller.royaleTactics(active.id(),viewer);
-                if(tactical.isPresent())MilitaryTrialHudPayloads.send(player,new GamesWire.Envelope(++hudSequence,new GamesWire.Tactical(active.id(),tactical.get())));
-                next.put(viewer,player.connection);
+            runtime.tick();
+            for(var p:level.getServer().getPlayerList().getPlayers()){
+                if(!net.neoforged.neoforge.network.registration.NetworkRegistry.hasChannel(p.connection,MilitaryPayloads.Response.TYPE.id()))continue;
+                for(byte[] packet:runtime.hud(p.getUUID(),p.connection))
+                    net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(p,new MilitaryPayloads.Response(packet));
             }
-        for(var old:hudRecipients.entrySet())if(!next.containsKey(old.getKey())){
-            var player=server.getPlayerList().getPlayer(old.getKey());
-            if(player!=null&&player.connection==old.getValue())
-                MilitaryTrialHudPayloads.send(player,new GamesWire.Envelope(++hudSequence,new GamesWire.ClearHud()));
-        }
-        hudRecipients.clear();hudRecipients.putAll(next);
+        }catch(Exception e){controller.requestRecovery();LOG.log(System.Logger.Level.ERROR,"Trial tick failed",e);}
     }
     private void login(PlayerEvent.PlayerLoggedInEvent event){
         if(!(event.getEntity() instanceof ServerPlayer p))return;
-        try{if(booted&&controller.login(p.getUUID())!=ServerMatchLifecycle.LoginDisposition.BLOCKED)return;}
+        try{if(booted&&runtime.login(p.getUUID(),p.connection)!=ServerMatchLifecycle.LoginDisposition.BLOCKED)return;}
         catch(Exception e){LOG.log(System.Logger.Level.ERROR,"Trial login recovery failed",e);}
         p.connection.disconnect(Component.literal("REAPXR trial: recovery required"));
     }
     private void logout(PlayerEvent.PlayerLoggedOutEvent event){
-        if(ready&&event.getEntity() instanceof ServerPlayer p){
-            try{port.captureRoyaleDisconnect(p);controller.disconnect(p.getUUID());}
+        if(booted&&event.getEntity() instanceof ServerPlayer p){
+            try{port.captureRoyaleDisconnect(p);runtime.logout(p.getUUID(),p.connection);}
             catch(IOException|RuntimeException e){controller.requestRecovery();LOG.log(System.Logger.Level.ERROR,"BR logout capture failed",e);}
         }
     }
@@ -328,7 +329,8 @@ final class DeathmatchTrial {
                 &&!(event.getEntity() instanceof ServerPlayer))event.setCanceled(true);
     }
     private void stopping(ServerStoppingEvent event){
-        if(controller!=null)try{controller.recover();}catch(Exception e){LOG.log(System.Logger.Level.ERROR,"Trial shutdown recovery failed",e);}
+        ReapxrMod.bindMilitaryServer((p,l,b)->Optional.empty());
+        if(runtime!=null)try{runtime.stop();}catch(Exception e){LOG.log(System.Logger.Level.ERROR,"Trial shutdown recovery failed",e);}
         ready=false;booted=false;
         if(workspace!=null)try{workspace.closeWarmup();}catch(IOException e){LOG.log(System.Logger.Level.ERROR,"Trial warmup release failed",e);}
     }

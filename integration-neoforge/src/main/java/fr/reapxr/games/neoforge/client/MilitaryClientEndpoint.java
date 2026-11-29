@@ -37,7 +37,8 @@ public final class MilitaryClientEndpoint implements MilitaryPayloads.ClientEndp
     public GamesNetwork.ClientState state(){return binding().state(Minecraft.getInstance().getConnection());}
     public boolean hasServerMenus() {
         var connection = Minecraft.getInstance().getConnection();
-        return connection != null && net.neoforged.neoforge.network.registration.NetworkRegistry.hasChannel(
+        return connection != null && connection.getCommands().getRoot().getChild("reapxr_trial_menu")!=null
+            && net.neoforged.neoforge.network.registration.NetworkRegistry.hasChannel(
                 connection, MilitaryPayloads.Request.TYPE.id());
     }
 

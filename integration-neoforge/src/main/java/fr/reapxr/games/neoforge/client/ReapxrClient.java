@@ -24,6 +24,7 @@ public final class ReapxrClient {
         ReapxrMod.bindZombieShopClient(new ZombieShopScreen.Endpoint());
         new ZombieHudRenderer(cache, endpoint::hudProfiles).register(NeoForge.EVENT_BUS);
         ReapxrMod.bindTrialHud(endpoint);
+        ReapxrMod.bindMilitaryClient(endpoint);
         new MilitaryHudRenderer(endpoint).register(NeoForge.EVENT_BUS);
     }
 

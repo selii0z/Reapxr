@@ -43,7 +43,7 @@ public final class MilitaryPayloads {
     private static final System.Logger LOG=System.getLogger("REAPXR/Network");
     public MilitaryPayloads(ServerEndpoint server,ClientEndpoint client){this.server=Objects.requireNonNull(server);this.client=Objects.requireNonNull(client);}
     public void register(RegisterPayloadHandlersEvent event){
-        var registrar=event.registrar(Integer.toString(GamesWire.VERSION)).executesOn(HandlerThread.NETWORK);
+        var registrar=event.registrar(Integer.toString(GamesWire.VERSION)).optional().executesOn(HandlerThread.NETWORK);
         registrar.playToServer(Request.TYPE,Request.CODEC,this::serverbound);
         registrar.playToClient(Response.TYPE,Response.CODEC,this::clientbound);
     }
