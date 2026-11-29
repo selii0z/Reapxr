@@ -27,6 +27,7 @@ public final class ReapxrMod {
     }
 
     public ReapxrMod(IEventBus modBus){
+        MilitaryEntities.register(modBus);
         modBus.addListener(new ZombieHudPayloads((listener, bytes) -> zombieHud.receive(listener, bytes))::register);
         modBus.addListener(new ZombieShopPayloads(
                 (player, connection, bytes) -> zombieShopServer.receive(player, connection, bytes),
