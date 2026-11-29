@@ -110,3 +110,11 @@ tasks.named('jar') {
     reproducibleFileOrder = true
     manifest { attributes('REAPXR-Gameplay': 'disabled', 'Implementation-Version': project.version) }
 }
+
+// Resolve the exact Curios version independently, without bundling it into the mod.
+tasks.register('stageExperimentalDependencies', Copy) {
+    def pinned = configurations.detachedConfiguration(dependencies.create('maven.modrinth:curios:yohfFbgD'))
+    pinned.transitive = false
+    from pinned
+    into layout.buildDirectory.dir('experimental-dependencies')
+}

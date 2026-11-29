@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Boot the disposable unified dedicated server, check its commands, and stop cleanly.
 CI only; never points at a real server directory or connects to a public address."""
+import argparse
 import os
+import shutil
+import urllib.request
 import pathlib
 import secrets
 import signal
@@ -13,6 +16,8 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parent
 RUN = ROOT / "run" / "deathmatch-trial"
+VERSION = "21.1.249"
+PACKAGE = ROOT / "build/libs/REAPXR-0.1.0-alpha1-experimental.jar"
 READY = "ready for /reapxr_pvp_trial start (all PvP maps available)"
 STOPPED = "REAPXR unified trial shutdown complete"
 ERRORS = ("Deathmatch trial boot failed", "Trial tick failed",
@@ -46,7 +51,42 @@ def send(sock, rid, kind, value):
     body = struct.pack("<ii", rid, kind) + value.encode() + b"\0\0"
     sock.sendall(struct.pack("<i", len(body)) + body)
 
+def installed_command():
+    # NeoForge's real installer, not ModDevGradle's development classpath.
+    installer = RUN / "neoforge-installer.jar"
+    url = f"https://maven.neoforged.net/releases/net/neoforged/neoforge/{VERSION}/neoforge-{VERSION}-installer.jar"
+    with urllib.request.urlopen(url, timeout=120) as source, installer.open("wb") as target:
+        shutil.copyfileobj(source, target)
+    with (RUN / "install.log").open("wb") as output:
+        try:
+            subprocess.run(["java", "-jar", str(installer), "--installServer"], cwd=RUN,
+                           stdout=output, stderr=subprocess.STDOUT, check=True, timeout=600)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            print((RUN / "install.log").read_text(errors="replace")[-14000:], file=sys.stderr)
+            raise
+    installer.unlink()
+    if not (RUN / "run.sh").is_file():
+        raise RuntimeError("NeoForge installer did not produce run.sh")
+    mods = RUN / "mods"
+    mods.mkdir(exist_ok=True)
+    # Exact same dependency versions used by the native tests.
+    dependencies = ROOT / "build" / "experimental-dependencies"
+    curios = list(dependencies.glob("*.jar"))
+    if len(curios) != 1:
+        raise RuntimeError("Expected exactly one pinned Curios artifact")
+    for jar in [PACKAGE, ROOT / ".gradle/reapxr/tacz-neoforge-1.21.1-1.2.0.jar", curios[0]]:
+        shutil.copyfile(jar, mods / jar.name)
+    (RUN / "user_jvm_args.txt").write_text("-Xmx3G\n-Dreapxr.experimental=true\n")
+    return ["bash", "./run.sh", "nogui"]
+
+
 def main():
+    global RUN
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--installed", action="store_true", help="Test the assembled JAR on a fresh NeoForge installation")
+    args = parser.parse_args()
+    if args.installed:
+        RUN = ROOT / "run" / "installed-alpha1"
     if RUN.exists():
         raise RuntimeError("Refusing to overwrite an existing trial directory")
     RUN.mkdir(parents=True)
@@ -65,8 +105,10 @@ def main():
     command = ["./gradlew", "--no-daemon", "--console=plain", "runDeathmatchTrialServer",
                "-Pneo_version=21.1.249",
                f"-Ptacz_jar={ROOT / '.gradle/reapxr/tacz-neoforge-1.21.1-1.2.0.jar'}"]
+    if args.installed:
+        command = installed_command()
     with log.open("wb") as stream:
-        process = subprocess.Popen(command, cwd=ROOT, stdin=subprocess.DEVNULL,
+        process = subprocess.Popen(command, cwd=RUN if args.installed else ROOT, stdin=subprocess.DEVNULL,
                                    stdout=stream, stderr=subprocess.STDOUT, start_new_session=True)
         try:
             deadline = time.monotonic() + 240
@@ -100,7 +142,12 @@ def main():
             output = log.read_text(errors="replace")
             if STOPPED not in output or any(marker in output for marker in ERRORS):
                 raise RuntimeError("Missing clean shutdown proof")
-            print("PASS: unified dedicated server, PvP menu, Zombies commands and clean shutdown")
+            if args.installed:
+                # The candidate must be discovered as REAPXR, not a native-test mod.
+                if "0.1.0-alpha1" not in output or "REAPXR native tests" in output:
+                    raise RuntimeError("Installed alpha1 identity not verified")
+            print("PASS: " + ("installed alpha1 JAR" if args.installed else "unified dedicated server")
+                  + ", PvP menu, Zombies commands and clean shutdown")
         finally:
             if process.poll() is None:
                 os.killpg(process.pid, signal.SIGTERM)

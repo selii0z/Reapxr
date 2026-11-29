@@ -3,6 +3,7 @@ package fr.reapxr.nativetest;
 import fr.reapxr.games.core.ArenaDefinition.Block;
 import fr.reapxr.games.core.ArenaDefinition.Bounds;
 import fr.reapxr.games.zombies.ZombieArenaPlan;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Blocks;
