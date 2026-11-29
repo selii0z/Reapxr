@@ -1,0 +1,112 @@
+package fr.reapxr.nativetest;
+
+import fr.reapxr.games.core.*;
+import fr.reapxr.games.neoforge.*;
+import com.tacz.guns.api.item.IGun;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.LevelResource;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.time.Clock;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
+
+@GameTestHolder("reapxr_native_tests")
+@PrefixGameTestTemplate(false)
+public final class RoyaleLifecycleTests {
+    @GameTest(template="empty",timeoutTicks=1600)
+    public static void royaleLifecycle(GameTestHelper test){
+        // Do not share the disposable dimension with the two arena tests.
+        test.runAfterDelay(1050,()->{
+            var server=test.getLevel().getServer();
+            var level=Objects.requireNonNull(server.getLevel(Level.NETHER));
+            var map=PvpTrialMaps.definitions().stream().filter(m->m.id().equals("trial-br")).findFirst().orElseThrow();
+            var root=server.getWorldPath(LevelResource.ROOT).resolve("reapxr-native-tests").resolve(UUID.randomUUID().toString());
+            var workspace=GeneratedPvpWorkspace.forGameTest(level,map,root.resolve("generated"));
+            try{workspace.warm();}catch(IOException e){throw new UncheckedIOException(e);}
+            awaitChunks(test,workspace,map,root,40);
+        });
+    }
+    private static void awaitChunks(GameTestHelper test,GeneratedPvpWorkspace workspace,ArenaDefinition map,
+                                    java.nio.file.Path root,int attempts){
+        test.runAfterDelay(10,()->{
+            if(!workspace.ready()&&attempts>1){awaitChunks(test,workspace,map,root,attempts-1);return;}
+            try{
+                if(!workspace.ready())throw new IOException("BR warmup: "+workspace.readiness());
+                run(test,workspace,map,root);
+                workspace.closeWarmup();test.succeed();
+            }catch(IOException|RuntimeException|AssertionError e){
+                try{workspace.closeWarmup();}catch(IOException cleanup){e.addSuppressed(cleanup);}
+                e.printStackTrace();throw new IllegalStateException("BR native scenario",e);
+            }
+        });
+    }
+    private static void run(GameTestHelper test,GeneratedPvpWorkspace workspace,ArenaDefinition map,java.nio.file.Path root)throws IOException{
+        var server=test.getLevel().getServer();var level=Objects.requireNonNull(server.getLevel(Level.NETHER));
+        var player=InventoryTests.connectedPlayer(test,"ReapxrRoyale");
+        var origin=player.serverLevel();var position=player.position();var mode=player.gameMode.getGameModeForPlayer();
+        player.getInventory().clearContent();
+        player.getInventory().setItem(7,new ItemStack(Items.EMERALD,9));player.getInventory().selected=7;
+        var id=player.getUUID();var snapshots=new SurvivalSnapshotStore(root.resolve("pending"));
+        var slots=MinecraftModSlotRegistry.forInstalledMods(Set.of(),Map.of());var dimension=level.dimension().location().toString();
+        var maps=new ArenaSessionManager(workspace,dimension,List.of(map));var catalog=ArmoryCatalog.base();
+        try(var store=new MilitaryProfileStore(root.resolve("profiles"))){
+            var progress=new MilitaryProgressService(store,catalog,rank->100,WeaponProgress::proposedCurve);
+            var ref=new AtomicReference<MilitaryMatchController>();
+            var port=new MinecraftDeathmatchTrialPort(level,maps,ref::get,snapshots,slots,catalog,new DeathmatchTrial.Services(level,map));
+            var controller=new MilitaryMatchController(port,maps,snapshots,store,progress,catalog,dimension,Clock.systemUTC(),new Random(27),2);
+            ref.set(controller);controller.recoverBoot();
+            var roster=new ArrayList<RoyaleMatch.Fighter>();
+            roster.add(new RoyaleMatch.Fighter(id,0,false));
+            for(int i=1;i<16;i++)roster.add(new RoyaleMatch.Fighter(UUID.randomUUID(),i,true));
+            var settings=new GamesLobby.Settings(MapRotation.Variant.BR,GamesLobby.Preset.CUSTOM,16,1,
+                BotDifficulty.NORMAL,true,null,Set.of(),false,false,false);
+            var plan=new GamesLobby.Plan(settings,Set.of(id),List.of(),roster,false,map.id());
+            try{
+                var session=controller.launch(plan);
+                test.assertTrue(snapshots.hasPending(id)&&player.serverLevel()==level&&player.getInventory().getItem(7).isEmpty(),"BR entry isolation");
+                for(var fighter:roster)if(fighter.bot())
+                    test.assertTrue(level.getEntity(fighter.id()) instanceof MilitaryBotEntity mob&&!mob.militaryActive(),"BR bot missing or premature activation");
+                controller.tick();controller.tick();
+                var hud=controller.hud(id).orElseThrow().view();
+                test.assertTrue(hud.mode()==GameCoordinator.Mode.BATTLE_ROYALE&&hud.alive()==16&&hud.teamsAlive()==16&&hud.armor()==100,"BR initial HUD");
+                test.assertTrue(hud.gas().isPresent(),"Missing gas");
+                var circle=hud.gas().orElseThrow().current();
+                test.assertTrue(hud.gas().equals(controller.royaleGas(session)),"Gas projection mismatch");
+                var stack=player.getMainHandItem();var gun=IGun.getIGunOrNull(stack);
+                test.assertTrue(gun!=null&&gun.getGunId(stack).toString().equals("tacz:glock_17"),"Wrong BR starter");
+                for(var fighter:roster)if(fighter.bot()){
+                    var bot=(MilitaryBotEntity)level.getEntity(fighter.id());var botGun=IGun.getIGunOrNull(bot.getMainHandItem());
+                    test.assertTrue(bot.militaryActive()&&botGun!=null&&botGun.getGunId(bot.getMainHandItem()).toString().equals("tacz:glock_17"),"BR bot kit");
+                }
+                controller.tick();
+                var target=roster.get(1).id();var projectile=UUID.randomUUID();
+                var gunId=gun.getGunId(stack).toString();
+                test.assertTrue(controller.hit(projectile,id,dimension,target,dimension,gunId,50,false,1)==50,"BR armor damage");
+                var member=controller.physicalRoster(session).stream().filter(m->m.fighter().equals(target)).findFirst().orElseThrow();
+                test.assertTrue(member.armor()==50&&member.health()==100,"Armor did not absorb damage");
+                test.assertTrue(controller.hit(projectile,id,dimension,target,dimension,gunId,50,false,1)==0,"Duplicate BR hit");
+                test.assertTrue(controller.hit(UUID.randomUUID(),id,dimension,target,dimension,gunId,150,false,2)==150,"BR elimination");
+                test.assertTrue(controller.hud(id).orElseThrow().view().alive()==15,"BR alive count");
+                var victim=(MilitaryBotEntity)level.getEntity(target);
+                test.assertTrue(!victim.militaryActive()&&victim.isInvisible(),"Eliminated avatar still active");
+                // Finish this first test by interruption: a full BR victory and loot
+                // delivery are separate scenarios, not implicitly validated here.
+                controller.recover();
+                test.assertTrue(controller.active().isEmpty()&&controller.available()&&maps.idle(),"BR session not released");
+                test.assertTrue(player.serverLevel()==origin&&player.position().distanceToSqr(position)<.01&&player.gameMode.getGameModeForPlayer()==mode,"BR survival position/mode");
+                test.assertTrue(player.getInventory().selected==7&&player.getInventory().getItem(7).is(Items.EMERALD)&&player.getInventory().getItem(7).getCount()==9&&!snapshots.hasPending(id),"BR survival inventory");
+                for(var fighter:roster)if(fighter.bot())test.assertTrue(level.getEntity(fighter.id())==null,"Residual BR bot");
+            }catch(IOException|RuntimeException|AssertionError e){
+                if(controller.active().isPresent())try{controller.recover();}catch(IOException|RuntimeException cleanup){e.addSuppressed(cleanup);}
+                throw e;
+            }
+        }
+    }
+}

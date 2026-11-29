@@ -107,3 +107,7 @@ Le serveur GameTest vanilla ne charge que les trois dimensions vanilla. Le test 
 ## Scénarios Domination expérimentaux
 
 Les tâches `runDominationTrialServer` et `runLargeDominationTrialServer` réutilisent le port PvP et la commande `/reapxr_pvp_trial start`. Elles démarrent chacune dans un dossier de monde distinct, avec un humain bleu contre un bot rouge et respectivement trois ou cinq objectifs. Les paramètres NeoForge/TaCZ sont identiques au Match à mort. Ces modes ne sont pas encore validés en jeu, ne constituent pas une activation de production et ne présentent pas encore les couleurs d'objectifs dans un HUD natif. Le test de duel reste bloqué par la disponibilité des chunks pour les entités ; le halo de chargement est une correction candidate, pas une preuve de résolution.
+
+## Battle Royale expérimental
+
+`runRoyaleTrialServer` utilise un monde de développement distinct et la commande `/reapxr_pvp_trial start`. Le premier format de test est 16 solos (1 humain et 15 bots), avec pistolet de départ et gaz calculé par le moteur. `RoyaleLifecycleTests` vérifie le déploiement, l'armure, une élimination, le HUD et la restauration après interruption. Le scénario ne valide pas les tirs physiques TaCZ, le largage aérien, les interactions de loot et d'achat, les corps hors ligne ni la victoire complète. La production reste désactivée. Le format cible de 60 joueurs reste à harmoniser avec les formats existants 16/32/64/100.
