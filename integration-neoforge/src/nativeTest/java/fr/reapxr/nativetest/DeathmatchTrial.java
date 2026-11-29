@@ -38,6 +38,8 @@ final class DeathmatchTrial {
     private GeneratedPvpWorkspace workspace;
     private boolean booted;
     private boolean ready;
+    private long hudSequence,hudTick;
+    private final Map<UUID,Object> hudRecipients=new HashMap<>();
     private final Clock clock=Clock.systemUTC();
     private static final System.Logger LOG=System.getLogger("REAPXR/DeathmatchTrial");
 
@@ -281,8 +283,33 @@ final class DeathmatchTrial {
             ready=true;
             LOG.log(System.Logger.Level.INFO,"Arena trial "+variant+" ready for /reapxr_pvp_trial start");
         }
-        if(!ready||controller.faulty())return;
-        try{controller.tick();}catch(Exception e){controller.requestRecovery();LOG.log(System.Logger.Level.ERROR,"Trial tick failed",e);}
+        if(!ready)return;
+        try{
+            if(!controller.faulty())controller.tick();
+            if(++hudTick%5==0)publishHud();
+        }catch(Exception e){controller.requestRecovery();LOG.log(System.Logger.Level.ERROR,"Trial tick failed",e);}
+    }
+    private void publishHud()throws IOException{
+        var server=level.getServer();
+        var next=new HashMap<UUID,Object>();
+        var active=controller.active().orElse(null);
+        if(!controller.faulty()&&active!=null&&active.phase()==GameCoordinator.Phase.RUNNING)
+            for(UUID viewer:active.players()){
+                var player=server.getPlayerList().getPlayer(viewer);
+                if(player==null||player.serverLevel()!=level||!MilitaryTrialHudPayloads.available(player))continue;
+                var snapshot=controller.hud(viewer);
+                if(snapshot.isEmpty())continue;
+                MilitaryTrialHudPayloads.send(player,new GamesWire.Envelope(++hudSequence,snapshot.get()));
+                var tactical=controller.royaleTactics(active.id(),viewer);
+                if(tactical.isPresent())MilitaryTrialHudPayloads.send(player,new GamesWire.Envelope(++hudSequence,new GamesWire.Tactical(active.id(),tactical.get())));
+                next.put(viewer,player.connection);
+            }
+        for(var old:hudRecipients.entrySet())if(!next.containsKey(old.getKey())){
+            var player=server.getPlayerList().getPlayer(old.getKey());
+            if(player!=null&&player.connection==old.getValue())
+                MilitaryTrialHudPayloads.send(player,new GamesWire.Envelope(++hudSequence,new GamesWire.ClearHud()));
+        }
+        hudRecipients.clear();hudRecipients.putAll(next);
     }
     private void login(PlayerEvent.PlayerLoggedInEvent event){
         if(!(event.getEntity() instanceof ServerPlayer p))return;

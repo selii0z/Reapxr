@@ -31,15 +31,17 @@ public final class MilitaryHudRenderer {
         }
         if(now-receivedAt>2000||mc.options.hideGui||mc.screen!=null)return;
         var g=event.getGuiGraphics();var v=h.view();
-        panel(g,v,Element.HEALTH,120,28,List.of("VIE  "+v.health()+" / "+v.maxHealth(),"Armure "+v.armor()+" · Plaques "+v.plates()));
-        panel(g,v,Element.SCORE,164,30,List.of(v.mode()==GameCoordinator.Mode.BATTLE_ROYALE?"Survivants "+v.alive()+" · Équipes "+v.teamsAlive():v.individual()?"Éliminations "+v.kills()+" / "+v.limit():"BLEU "+v.blue()+"  —  "+v.red()+" ROUGE",v.respawnTicks()>0?"Réapparition "+seconds(v.respawnTicks()):seconds(v.remainingTicks())));
+        boolean br=v.mode()==GameCoordinator.Mode.BATTLE_ROYALE;
+        boolean down=v.markers().stream().anyMatch(m->m.self()&&m.downed());
+        panel(g,v,Element.HEALTH,128,28,List.of(down?"À TERRE":v.health()==0?"ÉLIMINÉ":"VIE  "+v.health()+" / "+v.maxHealth(),br?"Armure "+v.armor()+" · Plaques "+v.plates():"Éliminations "+v.kills()+" · Morts "+v.deaths()));
+        panel(g,v,Element.SCORE,164,30,List.of(v.mode()==GameCoordinator.Mode.BATTLE_ROYALE?"Survivants "+v.alive()+" · Équipes "+v.teamsAlive():v.individual()?"Éliminations "+v.kills()+" / "+v.limit():"BLEU "+v.blue()+"  —  "+v.red()+" ROUGE",br?"Éliminations "+v.kills():v.respawnTicks()>0?"Réapparition "+seconds(v.respawnTicks()):seconds(v.remainingTicks())));
         v.ammo().ifPresent(a->panel(g,v,Element.AMMO,112,29,List.of(a.gun(),a.loaded()+" / "+a.reserve())));
         if(!v.objectives().isEmpty())panel(g,v,Element.STREAKS,155,28,List.of("Objectifs "+objectives(v),"Bonus disponibles : "+v.available().size()));
         else if(!v.available().isEmpty())panel(g,v,Element.STREAKS,150,18,List.of("Bonus disponibles : "+v.available().size()));
         v.gas().ifPresent(z->panel(g,v,Element.GAS,120,29,List.of(z.closed()?"ZONE FERMÉE":z.closing()?"GAZ EN MOUVEMENT":"Prochain cercle",seconds(z.ticksRemaining()))));
         v.contract().ifPresent(c->panel(g,v,Element.CONTRACT,140,29,List.of(c.type().name(),c.progress()+" / "+c.target())));
         if(v.mode()==GameCoordinator.Mode.BATTLE_ROYALE)panel(g,v,Element.CASH,95,18,List.of("$ "+v.cash()));
-        var team=v.allies().stream().limit(5).map(a->name(a.id(),a.bot())+" · "+(a.downed()?"À terre":a.health()+" PV")).toList();if(!team.isEmpty())panel(g,v,Element.TEAM,144,8+team.size()*11,team);
+        var team=v.allies().stream().limit(5).map(a->name(a.id(),a.bot())+" · "+(a.downed()?"À terre":a.health()==0?"Éliminé":a.health()+" PV"+(br?" / "+a.armor()+" A":""))).toList();if(!team.isEmpty())panel(g,v,Element.TEAM,144,8+team.size()*11,team);
         var feed=v.feed().stream().filter(f->v.tick()>=f.tick()&&v.tick()-f.tick()<=100).map(f->name(f.attacker(),false)+" > "+name(f.victim(),false)+(f.gun()==null?"":" · "+f.gun().substring(f.gun().lastIndexOf(':')+1))+(f.headshot()?" [T]":"")).toList();if(!feed.isEmpty())panel(g,v,Element.FEED,178,8+feed.size()*11,feed);
         if(now<noticeUntil&&!notices.isEmpty())panel(g,v,Element.NOTICES,145,8+Math.min(3,notices.size())*11,notices.stream().limit(3).map(n->n.key()+(n.xp()>0?" +"+n.xp()+" XP":"")).toList());
         if(now<hitUntil)panel(g,v,Element.HITMARKER,14,14,List.of("×"));
@@ -53,7 +55,14 @@ public final class MilitaryHudRenderer {
     private void panel(GuiGraphics g,HudMatchViews.View v,Element e,int w,int h,List<String> lines){
         var p=place(g,v,e,w,h);if(p==null||!p.visible())return;var font=Minecraft.getInstance().font;var pose=g.pose();pose.pushPose();try{pose.translate(p.x(),p.y(),0);pose.scale(p.width()/(float)w,p.height()/(float)h,1);int alpha=(int)(p.alpha()*220);MilitaryTheme.rounded(g,0,0,w,h,4,(alpha<<24)|0x24272B);int y=4;for(String line:lines){g.drawString(font,font.plainSubstrByWidth(line,w-8),4,y,((int)(p.alpha()*255)<<24)|0xEEEEEE,false);y+=11;}}finally{pose.popPose();}
     }
-    private void radar(GuiGraphics g,GamesWire.Hud h){var v=h.view();var self=v.markers().stream().filter(HudMatchViews.Marker::self).findFirst();if(self.isEmpty())return;var p=place(g,v,Element.MINIMAP,76,76);if(p==null||!p.visible())return;int cx=p.x()+p.width()/2,cy=p.y()+p.height()/2;g.fill(p.x(),p.y(),p.x()+p.width(),p.y()+p.height(),((int)(p.alpha()*200)<<24)|0x171717);for(var m:v.markers()){double dx=m.x()-self.get().x(),dz=m.z()-self.get().z();if(Math.abs(dx)>64||Math.abs(dz)>64)continue;int x=cx+(int)(dx*p.width()/140),y=cy+(int)(dz*p.height()/140);int color=m.self()?0xFFFFFF:m.downed()?0xFFBB55:v.mode()==GameCoordinator.Mode.BATTLE_ROYALE?0x55DD88:0x55AAFF;g.fill(x-1,y-1,x+2,y+2,((int)(p.alpha()*255)<<24)|color);}
+    private void radar(GuiGraphics g,GamesWire.Hud h){var v=h.view();var self=v.markers().stream().filter(HudMatchViews.Marker::self).findFirst();if(self.isEmpty())return;var p=place(g,v,Element.MINIMAP,76,76);if(p==null||!p.visible())return;int cx=p.x()+p.width()/2,cy=p.y()+p.height()/2;g.fill(p.x(),p.y(),p.x()+p.width(),p.y()+p.height(),((int)(p.alpha()*200)<<24)|0x171717);
+        v.gas().ifPresent(z->{
+            var at=new GasZone.Position(self.get().x(),self.get().z());
+            circle(g,p,cx,cy,at,z.current(),0xEEEEEE,false);
+            if(!z.closed())circle(g,p,cx,cy,at,z.next(),0xE2B957,true);
+            if(z.closed()||!z.current().contains(at))g.drawString(Minecraft.getInstance().font,"GAZ",p.x()+2,p.y()+2,0xFF6655,false);
+        });
+        for(var m:v.markers()){double dx=m.x()-self.get().x(),dz=m.z()-self.get().z();if(Math.abs(dx)>64||Math.abs(dz)>64)continue;int x=cx+(int)(dx*p.width()/140),y=cy+(int)(dz*p.height()/140);int color=m.self()?0xFFFFFF:m.downed()?0xFFBB55:v.mode()==GameCoordinator.Mode.BATTLE_ROYALE?0x55DD88:0x55AAFF;g.fill(x-1,y-1,x+2,y+2,((int)(p.alpha()*255)<<24)|color);}
         if(nowFreshIntel(h)){
             for(var enemy:h.intel().radar())dot(g,p,cx,cy,enemy.x()-self.get().x(),enemy.z()-self.get().z(),0xEE5555);
             for(var enemy:h.intel().heartbeat())dot(g,p,cx,cy,enemy.x()-self.get().x(),enemy.z()-self.get().z(),0xFFBB55);
@@ -63,6 +72,19 @@ public final class MilitaryHudRenderer {
             for(var ping:t.view().pings())if(ping.expiresAt()>v.tick())dot(g,p,cx,cy,ping.location().x()-self.get().x(),ping.location().z()-self.get().z(),0xFFD66B);
             if(t.view().radarTicks()>v.tick()-t.view().tick())for(var enemy:t.view().radar())dot(g,p,cx,cy,enemy.position().x()-self.get().x(),enemy.position().z()-self.get().z(),0xEE5555);
         });}
+    /** Sample the bounded minimap pixels, not the circumference in world blocks.
+     * Remains O(width*height) even for a huge imported map. */
+    private static void circle(GuiGraphics g,HudProfiles.Pixel p,int cx,int cy,GasZone.Position self,GasZone.Circle circle,int rgb,boolean dashed){
+        if(p.width()<1||p.height()<1)return;
+        double sx=140.0/p.width(),sz=140.0/p.height(),tolerance=Math.max(sx,sz)*.68;
+        int color=((int)(p.alpha()*210)<<24)|rgb;
+        for(int x=p.x();x<p.x()+p.width();x++)for(int y=p.y();y<p.y()+p.height();y++){
+            if(dashed&&((x+y)&3)>=2)continue;
+            double wx=self.x()+(x-cx)*sx,wz=self.z()+(y-cy)*sz;
+            if(Math.abs(Math.hypot(wx-circle.center().x(),wz-circle.center().z())-circle.radius())<=tolerance)
+                g.fill(x,y,x+1,y+1,color);
+        }
+    }
     private boolean nowFreshIntel(GamesWire.Hud h){return h.view().health()>0&&System.nanoTime()/1_000_000L-receivedAt<=1000;}
     private static void dot(GuiGraphics g,HudProfiles.Pixel p,int cx,int cy,double dx,double dz,int color){if(Math.abs(dx)>64||Math.abs(dz)>64)return;int x=cx+(int)(dx*p.width()/140),y=cy+(int)(dz*p.height()/140);g.fill(x-1,y-1,x+2,y+2,((int)(p.alpha()*255)<<24)|color);}
 

@@ -10,6 +10,8 @@ import net.neoforged.neoforge.common.NeoForge;
 @Mod(ReapxrMod.ID)
 public final class ReapxrMod {
     public static final String ID="reapxr";
+    private static volatile MilitaryPayloads.ClientEndpoint trialHud=(listener,bytes)->{};
+    public static void bindTrialHud(MilitaryPayloads.ClientEndpoint endpoint){trialHud=Objects.requireNonNull(endpoint);}
     private static volatile ZombieHudPayloads.ClientEndpoint zombieHud = (listener, bytes) -> {};
     private static volatile ZombieShopPayloads.ServerEndpoint zombieShopServer = (player, connection, bytes) -> Optional.empty();
     private static volatile ZombieShopPayloads.ClientEndpoint zombieShopClient = (connection, bytes) -> {};
@@ -28,6 +30,7 @@ public final class ReapxrMod {
 
     public ReapxrMod(IEventBus modBus){
         MilitaryEntities.register(modBus);
+        modBus.addListener(new MilitaryTrialHudPayloads((listener,bytes)->trialHud.receive(listener,bytes))::register);
         modBus.addListener(new ZombieHudPayloads((listener, bytes) -> zombieHud.receive(listener, bytes))::register);
         modBus.addListener(new ZombieShopPayloads(
                 (player, connection, bytes) -> zombieShopServer.receive(player, connection, bytes),
