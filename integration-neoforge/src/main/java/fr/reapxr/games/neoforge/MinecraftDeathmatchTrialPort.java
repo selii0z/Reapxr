@@ -49,7 +49,7 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
         if(plan.settings().variant()!=MapRotation.Variant.TEAM&&plan.settings().variant()!=MapRotation.Variant.INDIVIDUAL)
             throw new IOException("Only deathmatch trial is wired");
         id=requested;bounds=map.bounds();
-        session.configure(id,plan,map);
+        session.configure(id,plan,map,binding->new MinecraftTrialBotBinding(level,id,map,plan,controller(),this::entity,binding));
         projection=new MinecraftSessionProjection(id,level,map,plan,controller(),session.botBridge(id),null,services);
         var next=new LinkedHashMap<String,ArenaDefinition.Block>();
         for(int i=0;i<map.spawns().size();i++)next.put("spawn_"+i,map.spawns().get(i));

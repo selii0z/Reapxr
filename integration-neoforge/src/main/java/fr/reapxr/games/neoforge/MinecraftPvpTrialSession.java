@@ -65,6 +65,10 @@ public final class MinecraftPvpTrialSession implements MinecraftWorldPort.Arena,
     }
     /** Delegate from Port.configure immediately after ArenaSessionManager.prepare. */
     public void configure(UUID id,GamesLobby.Plan next,ArenaDefinition definition)throws IOException {
+        configure(id,next,definition,binding->binding);
+    }
+    void configure(UUID id,GamesLobby.Plan next,ArenaDefinition definition,
+            java.util.function.UnaryOperator<MinecraftBotWorld.Binding> bindingWrapper)throws IOException {
         thread();
         if(session!=null)throw new IOException("Previous PvP session pending cleanup");
         var current=active.get().orElseThrow(()->new IOException("No reserved session"));
@@ -73,7 +77,7 @@ public final class MinecraftPvpTrialSession implements MinecraftWorldPort.Arena,
             throw new IOException("Wrong trial plan");
         session=id;map=definition;plan=next;
         spawns=new MinecraftPvpTrialSpawns(level,maps,id,map,plan);
-        bots=new MinecraftPvpTrialBots(id,new MinecraftBotWorld(level,map.bounds(),hooks.botBinding(id,map)));
+        bots=new MinecraftPvpTrialBots(id,new MinecraftBotWorld(level,map.bounds(),bindingWrapper.apply(hooks.botBinding(id,map))));
     }
     @Override public boolean legacyActive(){return hooks.legacyActive();}
     @Override public void prepare(GameCoordinator.Session current)throws IOException {

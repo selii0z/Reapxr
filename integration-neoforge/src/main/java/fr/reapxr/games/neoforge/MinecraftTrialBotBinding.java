@@ -1,0 +1,89 @@
+package fr.reapxr.games.neoforge;
+
+import fr.reapxr.games.core.*;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.Pose;
+import java.io.IOException;
+import java.util.*;
+
+/** Trial arena perception from the registered physical roster, never a global entity scan.
+ * The external binding supplies only the registered entity factory and admission veto.
+ * Navigation and firing are independently rechecked by MinecraftBotWorld. */
+final class MinecraftTrialBotBinding implements MinecraftBotWorld.Binding {
+    private final ServerLevel level;
+    private final UUID session;
+    private final ArenaDefinition map;
+    private final MilitaryMatchController controller;
+    private final MinecraftTrialRespawns.Entities entities;
+    private final MinecraftBotWorld.Binding factory;
+    private final Map<UUID,ArenaMatch.Fighter> roster;
+    MinecraftTrialBotBinding(ServerLevel level,UUID session,ArenaDefinition map,GamesLobby.Plan plan,
+            MilitaryMatchController controller,MinecraftTrialRespawns.Entities entities,MinecraftBotWorld.Binding factory){
+        this.level=Objects.requireNonNull(level);this.session=Objects.requireNonNull(session);
+        this.map=Objects.requireNonNull(map);this.controller=Objects.requireNonNull(controller);
+        this.entities=Objects.requireNonNull(entities);this.factory=Objects.requireNonNull(factory);
+        var members=new HashMap<UUID,ArenaMatch.Fighter>();
+        for(var f:plan.arena())if(members.putIfAbsent(f.id(),f)!=null)throw new IllegalArgumentException("Duplicate fighter");
+        roster=Map.copyOf(members);
+    }
+    private boolean phase(GameCoordinator.Phase phase){
+        return level.getServer().isSameThread()&&!controller.faulty()
+            &&controller.active().filter(s->session.equals(s.id())&&s.phase()==phase).isPresent();
+    }
+    @Override public MilitaryBotEntity newBot(ServerLevel target)throws IOException{
+        if(target!=level||!phase(GameCoordinator.Phase.PREPARING))throw new IOException("Foreign trial bot factory");
+        return factory.newBot(target);
+    }
+    @Override public boolean authorized(UUID id,UUID fighter){
+        var m=roster.get(fighter);
+        return session.equals(id)&&phase(GameCoordinator.Phase.PREPARING)&&m!=null&&m.bot()
+            &&factory.authorized(id,fighter);
+    }
+    private boolean alive(UUID fighter){
+        try{return phase(GameCoordinator.Phase.RUNNING)&&entities.entity(fighter,true).isPresent();}
+        catch(IOException ex){return false;}
+    }
+    @Override public boolean canFight(UUID fighter){var m=roster.get(fighter);return m!=null&&m.bot()&&alive(fighter);}
+    private boolean opponents(UUID a,UUID b){
+        var x=roster.get(a);var y=roster.get(b);
+        return x!=null&&y!=null&&!a.equals(b)&&(x.side()==null||x.side()!=y.side());
+    }
+    @Override public boolean enemy(UUID actor,UUID target){return canFight(actor)&&opponents(actor,target)&&alive(target);}
+    @Override public boolean smokeObscures(BotBrain.Pos from,BotBrain.Pos to){
+        return !phase(GameCoordinator.Phase.RUNNING)||controller.smokeObscures(session,from,to);
+    }
+    private static BotBrain.Pos pos(LivingEntity e){return new BotBrain.Pos(e.getX(),e.getY(),e.getZ());}
+    private static BotBrain.Pos eye(LivingEntity e){return new BotBrain.Pos(e.getX(),e.getEyeY(),e.getZ());}
+    @Override public Optional<BotMatchRuntime.Senses> senses(PathfinderMob actor,long tick)throws IOException{
+        if(tick<0||!canFight(actor.getUUID())||entities.entity(actor.getUUID(),true).orElse(null)!=actor)
+            return Optional.empty();
+        var enemies=new ArrayList<BotBrain.Enemy>();var allies=new ArrayList<BotBrain.Ally>();
+        var here=pos(actor);
+        for(UUID id:roster.keySet().stream().sorted().toList()){
+            if(id.equals(actor.getUUID()))continue;
+            var target=entities.entity(id,true).orElse(null);
+            if(target==null||target.isInvisible()||actor.distanceToSqr(target)>90*90
+                    ||!actor.hasLineOfSight(target)||smokeObscures(eye(actor),eye(target)))continue;
+            if(opponents(actor.getUUID(),id))enemies.add(new BotBrain.Enemy(id,pos(target),true));
+            else allies.add(new BotBrain.Ally(id,pos(target),false));
+        }
+        // Rotate a bounded patrol shortlist. Exclude the current position so that a bot
+        // does not endlessly select the same nearest waypoint.
+        var sites=new ArrayList<BotBrain.Site>();
+        var starts=map.spawns();
+        int offset=Math.floorMod(actor.getUUID().hashCode()+(int)(tick/100),starts.size());
+        for(int i=0;i<starts.size()&&sites.size()<6;i++){
+            int index=(offset+i)%starts.size();var p=starts.get(index);
+            var dest=new BotBrain.Pos(p.x()+.5,p.y(),p.z()+.5);
+            if(here.distance(dest)<5)continue;
+            var box=actor.getDimensions(Pose.STANDING).makeBoundingBox(dest.x(),dest.y(),dest.z());
+            if(!MinecraftArenaSpawn.safe(level,map.bounds(),actor,box,dest.x(),dest.y(),dest.z()))continue;
+            sites.add(new BotBrain.Site("patrol_"+index,BotBrain.SiteKind.PATROL,dest,true));
+        }
+        // Actual ammunition and busy state are filled by MinecraftBotWorld.observe.
+        return Optional.of(new BotMatchRuntime.Senses(here,0,0,false,false,enemies,allies,sites));
+    }
+    @Override public boolean interact(PathfinderMob actor,String site){return false;} // deathmatch has no physical shop
+}
