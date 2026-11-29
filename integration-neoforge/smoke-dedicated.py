@@ -13,6 +13,9 @@ import struct
 import subprocess
 import sys
 import time
+import tomllib
+import zipfile
+import hashlib
 
 ROOT = pathlib.Path(__file__).resolve().parent
 RUN = ROOT / "run" / "deathmatch-trial"
@@ -74,6 +77,17 @@ def installed_command():
     curios = list(dependencies.glob("*.jar"))
     if len(curios) != 1:
         raise RuntimeError("Expected exactly one pinned Curios artifact")
+    with zipfile.ZipFile(curios[0]) as z:
+        info = tomllib.loads(z.read("META-INF/neoforge.mods.toml").decode())
+        actual = next(m["version"] for m in info["mods"] if m["modId"] == "curios")
+    with zipfile.ZipFile(PACKAGE) as z:
+        info = tomllib.loads(z.read("META-INF/neoforge.mods.toml").decode())
+        required = next(d["versionRange"] for d in info["dependencies"]["reapxr"] if d["modId"] == "curios")
+    if actual != "9.5.1+1.21.1" or required != f"[{actual}]":
+        raise RuntimeError(f"Curios dependency mismatch: {actual} vs {required}")
+    expected = PACKAGE.with_suffix(".jar.sha256").read_text().split()[0]
+    if hashlib.sha256(PACKAGE.read_bytes()).hexdigest() != expected:
+        raise RuntimeError("Alpha1 candidate digest mismatch")
     for jar in [PACKAGE, ROOT / ".gradle/reapxr/tacz-neoforge-1.21.1-1.2.0.jar", curios[0]]:
         shutil.copyfile(jar, mods / jar.name)
     (RUN / "user_jvm_args.txt").write_text("-Xmx3G\n-Dreapxr.experimental=true\n")

@@ -52,7 +52,7 @@ def main():
     meta = meta.replace('version="0.1.0-dev"', 'version="0.1.0-alpha1"')
     meta = meta.replace("Development bootstrap; gameplay disabled pending native validation.",
                         "Experimental test arenas. Dedicated server only with explicit opt-in.")
-    meta += '\n[[dependencies.reapxr]]\nmodId="curios"\ntype="required"\nversionRange="[9.5.1]"\nordering="AFTER"\nside="BOTH"\n'
+    meta += '\n[[dependencies.reapxr]]\nmodId="curios"\ntype="required"\nversionRange="[9.5.1+1.21.1]"\nordering="AFTER"\nside="BOTH"\n'
     for name in MIXINS:
         meta += f'\n[[mixins]]\nconfig="{name}"\n'
     entries["META-INF/neoforge.mods.toml"] = meta.encode()
@@ -76,6 +76,9 @@ def main():
     parsed = tomllib.loads(meta)
     if [(m["modId"], m["version"]) for m in parsed["mods"]] != [("reapxr", "0.1.0-alpha1")]:
         raise ValueError("Wrong experimental mod metadata")
+    curios = [dep for dep in parsed["dependencies"]["reapxr"] if dep["modId"] == "curios"]
+    if len(curios) != 1 or curios[0]["versionRange"] != "[9.5.1+1.21.1]":
+        raise ValueError("Curios dependency must match the installed literal mod version")
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     staged = OUTPUT.with_suffix(".tmp")
     try:

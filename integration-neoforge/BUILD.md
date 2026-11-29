@@ -173,3 +173,7 @@ Correction de l'import `java.util.List` manquant dans TrialZombieTerrain (échec
 ### Sélecteur BR60 et actualisation du salon
 
 Les quatre formats Solo/Duo/Trio/Escouade sont maintenant accessibles dans le salon graphique. Le chef choisit le format, la taille du groupe est vérifiée côté client pour l'affichage et côté serveur avant le lancement. Le salon se rafraîchit toutes les 40 ticks sans effacer les contrôles ni contourner les révisions. Les tests de modèle couvrent la sérialisation des quatre choix, les valeurs interdites et un groupe de deux en duo (30 équipes, 58 bots). Le rendu client reste à vérifier.
+
+### Correctif de démarrage alpha1 : version Curios
+
+Le run 46305170675 a compilé et assemblé le JAR, puis installé NeoForge 21.1.249 avec succès. NeoForge a trouvé les trois mods mais refusé la dépendance Curios : la version déclarée par l'archive officielle est `9.5.1+1.21.1`, pas `9.5.1`. Le descripteur du candidat exige maintenant la version littérale exacte. Le script de démarrage compare les métadonnées des deux JAR et vérifie le SHA-256 du candidat avant copie dans mods. Aucun changement de version réelle de Curios. Le démarrage complet du candidat reste à confirmer.
