@@ -34,6 +34,11 @@ public final class PvpTrialLayout {
         if (p.x()==min.x()||p.x()==max.x()||p.z()==min.z()||p.z()==max.z()) return Cell.WALL;
         if (map.chests().contains(p)) return Cell.LOOT;
         if (map.stations().contains(p)) return Cell.STATION;
+        // Test-only deathmatch cover between spawn columns, with open crossing lanes.
+        int x=p.x()-min.x(),z=p.z()-min.z(),h=p.y()-min.y();
+        if(map.variants().contains(MapRotation.Variant.TEAM)&&h<=3
+                &&x>=8&&x<=50&&(x-8)%7==0&&z>=3&&z<=56&&(z-3)%7<5)
+            return Cell.WALL;
         return Cell.AIR;
     }
     /** All positions are chosen server-side from the authenticated lobby plan. */

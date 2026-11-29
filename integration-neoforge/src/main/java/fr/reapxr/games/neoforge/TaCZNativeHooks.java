@@ -3,6 +3,7 @@ package fr.reapxr.games.neoforge;
 import com.tacz.guns.api.event.common.GunFirePostEvent;
 import com.tacz.guns.api.event.common.EntityHurtByGunEvent;
 import com.tacz.guns.api.item.IGun;
+import com.tacz.guns.entity.EntityKineticBullet;
 import fr.reapxr.games.core.MilitaryMatchController;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.Entity;
@@ -56,8 +57,14 @@ public final class TaCZNativeHooks {
         // Never allow native damage as a fallback after the domain model took ownership.
         event.setCanceled(true);
         try{
-            var projectile=event.getBullet();if(projectile==null||attacker==null||victim==null||event.getGunId()==null||MinecraftRoyaleBodies.isBody(attacker))return;
-            int damage=binding.militaryDamage(event.getAmount());
+            if(!(event.getBullet() instanceof EntityKineticBullet projectile)||attacker==null||victim==null
+                    ||event.getGunId()==null||MinecraftRoyaleBodies.isBody(attacker)
+                    ||!event.getGunId().equals(projectile.getGunId())||projectile.getOwner()!=attacker
+                    ||projectile.level()!=attacker.level()||attacker.level()!=victim.level())return;
+            float nativeDamage=event.getAmount();
+            if(!Float.isFinite(nativeDamage)||nativeDamage<=0)return;
+            int damage=binding.militaryDamage(nativeDamage);
+            if(damage<=0)return;
             boolean body=MinecraftRoyaleBodies.isBody(victim);
             int dealt=controller.hitPhysical(uuid(projectile),uuid(attacker),world(attacker),uuid(victim),world(victim),body,event.getGunId().toString(),damage,event.isHeadShot(),binding.serverTick());
             if(dealt>0&&!body)binding.projectHealth(uuid(victim)); // body already projected by controller

@@ -22,7 +22,7 @@ public final class PvpTrialLayoutTest {
     }
     public static void main(String[] args){
         for(var map:PvpTrialMaps.definitions()){
-            var layout=new PvpTrialLayout(map);var b=map.bounds();int loot=0,stations=0,markers=0;
+            var layout=new PvpTrialLayout(map);var b=map.bounds();int loot=0,stations=0,markers=0,cover=0;
             for(int x=b.min().x();x<=b.max().x();x++)for(int z=b.min().z();z<=b.max().z();z++)for(int y=b.min().y();y<=b.max().y();y++){
                 var p=new Block(x,y,z);var c=layout.cell(p);
                 if(y==b.min().y())check(c==FLOOR||c==OBJECTIVE);
@@ -30,7 +30,9 @@ public final class PvpTrialLayoutTest {
                 if(c==LOOT){check(map.chests().contains(p));loot++;}
                 if(c==STATION){check(map.stations().contains(p));stations++;}
                 if(c==OBJECTIVE)markers++;
+                if(c==WALL&&x>b.min().x()&&x<b.max().x()&&z>b.min().z()&&z<b.max().z()){check(map.variants().contains(TEAM));cover++;}
             }
+            check(map.variants().contains(TEAM)?cover>0:cover==0);
             check(loot==map.chests().size());check(stations==map.stations().size());check(markers==map.objectives().size()*49);
             for(var p:map.spawns()){check(layout.cell(p)==AIR);check(layout.cell(new Block(p.x(),p.y()+1,p.z()))==AIR);}
             rejects(()->layout.cell(new Block(b.min().x()-1,b.min().y(),b.min().z())));
