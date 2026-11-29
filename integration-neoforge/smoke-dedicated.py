@@ -20,7 +20,7 @@ import hashlib
 ROOT = pathlib.Path(__file__).resolve().parent
 RUN = ROOT / "run" / "deathmatch-trial"
 VERSION = "21.1.249"
-PACKAGE = ROOT / "build/libs/REAPXR-0.1.0-alpha1-experimental.jar"
+PACKAGE = ROOT / "build/libs/REAPXR-0.1.0-alpha2-experimental.jar"
 READY = "ready for /reapxr_pvp_trial start (all PvP maps available)"
 STOPPED = "REAPXR unified trial shutdown complete"
 ERRORS = ("Deathmatch trial boot failed", "Trial tick failed",
@@ -87,10 +87,10 @@ def installed_command():
         raise RuntimeError(f"Curios dependency mismatch: {actual} vs {required}")
     expected = PACKAGE.with_suffix(".jar.sha256").read_text().split()[0]
     if hashlib.sha256(PACKAGE.read_bytes()).hexdigest() != expected:
-        raise RuntimeError("Alpha1 candidate digest mismatch")
+        raise RuntimeError("Alpha2 candidate digest mismatch")
     for jar in [PACKAGE, ROOT / ".gradle/reapxr/tacz-neoforge-1.21.1-1.2.0.jar", curios[0]]:
         shutil.copyfile(jar, mods / jar.name)
-    (RUN / "user_jvm_args.txt").write_text("-Xmx3G\n-Dreapxr.experimental=true\n")
+    (RUN / "user_jvm_args.txt").write_text("-Xmx3G\n")
     return ["bash", "./run.sh", "nogui"]
 
 
@@ -100,7 +100,7 @@ def main():
     parser.add_argument("--installed", action="store_true", help="Test the assembled JAR on a fresh NeoForge installation")
     args = parser.parse_args()
     if args.installed:
-        RUN = ROOT / "run" / "installed-alpha1"
+        RUN = ROOT / "run" / "installed-alpha2"
     if RUN.exists():
         raise RuntimeError("Refusing to overwrite an existing trial directory")
     RUN.mkdir(parents=True)
@@ -158,9 +158,9 @@ def main():
                 raise RuntimeError("Missing clean shutdown proof")
             if args.installed:
                 # The candidate must be discovered as REAPXR, not a native-test mod.
-                if "0.1.0-alpha1" not in output or "REAPXR native tests" in output:
-                    raise RuntimeError("Installed alpha1 identity not verified")
-            print("PASS: " + ("installed alpha1 JAR" if args.installed else "unified dedicated server")
+                if "0.1.0-alpha2" not in output or "REAPXR native tests" in output:
+                    raise RuntimeError("Installed alpha2 identity not verified")
+            print("PASS: " + ("installed alpha2 JAR" if args.installed else "unified dedicated server")
                   + ", PvP menu, Zombies commands and clean shutdown")
         finally:
             if process.poll() is None:

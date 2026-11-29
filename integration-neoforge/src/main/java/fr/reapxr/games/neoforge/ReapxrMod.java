@@ -6,7 +6,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 
-/** Diagnostic entrypoint only. No gameplay, inventory or combat hooks installed. */
+/** Diagnostic or experimental dedicated entrypoint, selected by the packaged build marker. */
 @Mod(ReapxrMod.ID)
 public final class ReapxrMod {
     public static final String ID="reapxr";
@@ -42,8 +42,8 @@ public final class ReapxrMod {
                 (connection, bytes) -> zombieShopClient.receive(connection, bytes))::register);
         if(ReapxrMod.class.getResource("/reapxr/experimental-build.marker")!=null
                 &&net.neoforged.fml.loading.FMLEnvironment.dist==net.neoforged.api.distmarker.Dist.DEDICATED_SERVER){
-            if(!Boolean.getBoolean("reapxr.experimental"))throw new IllegalStateException(
-                "REAPXR experimental build: use only a disposable test server and -Dreapxr.experimental=true");
+            System.getLogger("REAPXR").log(System.Logger.Level.WARNING,
+                "REAPXR experimental alpha2: dedicated gameplay enabled; use a backed-up disposable test server");
             try{
                 var bootstrap=Class.forName("fr.reapxr.nativetest.DeathmatchTrial");
                 bootstrap.getMethod("register").invoke(bootstrap.getConstructor().newInstance());

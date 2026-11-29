@@ -177,3 +177,7 @@ Les quatre formats Solo/Duo/Trio/Escouade sont maintenant accessibles dans le sa
 ### Correctif de démarrage alpha1 : version Curios
 
 Le run 46305170675 a compilé et assemblé le JAR, puis installé NeoForge 21.1.249 avec succès. NeoForge a trouvé les trois mods mais refusé la dépendance Curios : la version déclarée par l'archive officielle est `9.5.1+1.21.1`, pas `9.5.1`. Le descripteur du candidat exige maintenant la version littérale exacte. Le script de démarrage compare les métadonnées des deux JAR et vérifie le SHA-256 du candidat avant copie dans mods. Aucun changement de version réelle de Curios. Le démarrage complet du candidat reste à confirmer.
+
+### Alpha 2 — Installation hébergée sans argument Java
+
+Le journal du premier essai utilisateur montre que le serveur AllTheMons s'arrête sur le garde d'activation explicite, avant le démarrage du monde. Le candidat alpha2 active automatiquement l'hôte dédié quand le JAR expérimental est installé, sans `-Dreapxr.experimental=true`. Le marqueur de packaging reste obligatoire, le client ne lance pas d'hôte intégré, et les mixins d'inventaire ainsi que la récupération durable restent inchangés. Le test du JAR installé démarre désormais sans cet argument JVM et vérifie l'identité alpha2. Remplacer l'ancien JAR côté client et serveur, ne pas cumuler les deux. Toujours tester sur une copie de monde sauvegardée ; compatibilité complète AllTheMons non démontrée.

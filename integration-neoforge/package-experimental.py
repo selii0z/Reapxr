@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a separate, opt-in dedicated-server experiment from validated compiled outputs."""
+"""Build a separate, dedicated-server experiment from validated compiled outputs."""
 import hashlib
 import json
 import pathlib
@@ -9,7 +9,7 @@ import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent
 BUILD = ROOT / "build"
-OUTPUT = BUILD / "libs" / "REAPXR-0.1.0-alpha1-experimental.jar"
+OUTPUT = BUILD / "libs" / "REAPXR-0.1.0-alpha2-experimental.jar"
 TRIAL = "fr/reapxr/nativetest/"
 HOSTS = {"DeathmatchTrial", "MultiPvpWorkspace", "GeneratedPvpWorkspace",
          "PvpTrialTerrain", "PvpChunkTickets", "TrialZombieTerrain"}
@@ -47,18 +47,18 @@ def main():
         config["plugin"] = "fr.reapxr.games.neoforge.ExperimentalMixinPlugin"
         add(name, json.dumps(config, indent=2).encode())
     add(DIMENSION, (ROOT / "src/nativeTest/resources" / DIMENSION).read_bytes())
-    add(MARKER, b"Experimental dedicated host; explicit opt-in required.\n")
+    add(MARKER, b"Experimental dedicated host; automatic dedicated activation; test server only.\n")
     meta = entries["META-INF/neoforge.mods.toml"].decode()
-    meta = meta.replace('version="0.1.0-dev"', 'version="0.1.0-alpha1"')
+    meta = meta.replace('version="0.1.0-dev"', 'version="0.1.0-alpha2"')
     meta = meta.replace("Development bootstrap; gameplay disabled pending native validation.",
-                        "Experimental test arenas. Dedicated server only with explicit opt-in.")
+                        "Experimental test arenas. Dedicated test server only; automatic activation.")
     meta += '\n[[dependencies.reapxr]]\nmodId="curios"\ntype="required"\nversionRange="[9.5.1+1.21.1]"\nordering="AFTER"\nside="BOTH"\n'
     for name in MIXINS:
         meta += f'\n[[mixins]]\nconfig="{name}"\n'
     entries["META-INF/neoforge.mods.toml"] = meta.encode()
     entries["META-INF/MANIFEST.MF"] = (
         "Manifest-Version: 1.0\r\nREAPXR-Gameplay: experimental\r\n"
-        "Implementation-Version: 0.1.0-alpha1\r\n\r\n").encode()
+        "Implementation-Version: 0.1.0-alpha2\r\n\r\n").encode()
     forbidden = ("com/tacz/", "fr/pokecontracts/", "net/minecraft/",
                  "net/neoforged/", "top/theillusivec4/curios/")
     if any(n.startswith(forbidden) for n in entries):
@@ -74,7 +74,7 @@ def main():
     if not required.issubset(entries):
         raise ValueError("Missing experimental guards or resources")
     parsed = tomllib.loads(meta)
-    if [(m["modId"], m["version"]) for m in parsed["mods"]] != [("reapxr", "0.1.0-alpha1")]:
+    if [(m["modId"], m["version"]) for m in parsed["mods"]] != [("reapxr", "0.1.0-alpha2")]:
         raise ValueError("Wrong experimental mod metadata")
     curios = [dep for dep in parsed["dependencies"]["reapxr"] if dep["modId"] == "curios"]
     if len(curios) != 1 or curios[0]["versionRange"] != "[9.5.1+1.21.1]":
