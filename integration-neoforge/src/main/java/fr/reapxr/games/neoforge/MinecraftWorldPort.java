@@ -30,6 +30,8 @@ public final class MinecraftWorldPort implements ServerMatchLifecycle.WorldPort 
         Destination spawn(UUID session,UUID player)throws IOException;
         /** Clears survival inventory and installs authorized starting kit, including mod slots. */
         void initialize(ServerPlayer player,UUID session)throws IOException;
+        /** Confirm the authenticated arrival after the physical teleport. */
+        default void entered(ServerPlayer player,UUID session)throws IOException{}
         /** Resume saved military state, not the initial kit. False means login must be blocked. */
         boolean resume(ServerPlayer player,UUID session)throws IOException;
         void depart(UUID player,UUID session)throws IOException;
@@ -52,6 +54,7 @@ public final class MinecraftWorldPort implements ServerMatchLifecycle.WorldPort 
         if(target.level().getServer()!=server)throw new IOException("Wrong server");
         MinecraftInventoryGuard.requireCleanMenu(player);arena.initialize(player,session);
         teleport(player,target);
+        arena.entered(player,session);
     }
     static void teleport(ServerPlayer player,Destination d)throws IOException{
         MinecraftInventoryGuard.trustedTravel(player,d.level().dimension().location().toString(),()->{
