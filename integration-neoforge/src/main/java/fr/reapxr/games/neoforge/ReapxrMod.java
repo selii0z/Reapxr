@@ -40,7 +40,17 @@ public final class ReapxrMod {
         modBus.addListener(new ZombieShopPayloads(
                 (player, connection, bytes) -> zombieShopServer.receive(player, connection, bytes),
                 (connection, bytes) -> zombieShopClient.receive(connection, bytes))::register);
-        System.getLogger("REAPXR").log(System.Logger.Level.WARNING,"REAPXR development bootstrap: gameplay disabled pending validated native wiring");
-        new ReapxrDiagnosticHooks().register(NeoForge.EVENT_BUS);
+        if(ReapxrMod.class.getResource("/reapxr/experimental-build.marker")!=null
+                &&net.neoforged.fml.loading.FMLEnvironment.dist==net.neoforged.api.distmarker.Dist.DEDICATED_SERVER){
+            if(!Boolean.getBoolean("reapxr.experimental"))throw new IllegalStateException(
+                "REAPXR experimental build: use only a disposable test server and -Dreapxr.experimental=true");
+            try{
+                var bootstrap=Class.forName("fr.reapxr.nativetest.DeathmatchTrial");
+                bootstrap.getMethod("register").invoke(bootstrap.getConstructor().newInstance());
+            }catch(ReflectiveOperationException e){throw new IllegalStateException("Experimental host unavailable",e);}
+        }else{
+            System.getLogger("REAPXR").log(System.Logger.Level.WARNING,"REAPXR development bootstrap: no local gameplay host");
+            new ReapxrDiagnosticHooks().register(NeoForge.EVENT_BUS);
+        }
     }
 }

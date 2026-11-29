@@ -40,3 +40,16 @@ jobs:
         run: ./gradlew --no-daemon runGameTestServer -Pneo_version=21.1.249 -Ptacz_jar="$PWD/.gradle/reapxr/tacz-neoforge-1.21.1-1.2.0.jar"
       - name: Boot and stop the unified dedicated server
         run: python3 integration-neoforge/smoke-dedicated.py
+      - name: Assemble experimental candidate
+        working-directory: integration-neoforge
+        run: |
+          ./gradlew --no-daemon jar -Pdiagnostic_jar=true -Pneo_version=21.1.249 -Ptacz_jar="$PWD/.gradle/reapxr/tacz-neoforge-1.21.1-1.2.0.jar"
+          python3 package-experimental.py
+      - name: Retain experimental candidate (not released)
+        uses: actions/upload-artifact@v4
+        with:
+          name: REAPXR-alpha1-experimental-unverified-package
+          path: |
+            integration-neoforge/build/libs/REAPXR-0.1.0-alpha1-experimental.jar
+            integration-neoforge/build/libs/REAPXR-0.1.0-alpha1-experimental.jar.sha256
+          if-no-files-found: error

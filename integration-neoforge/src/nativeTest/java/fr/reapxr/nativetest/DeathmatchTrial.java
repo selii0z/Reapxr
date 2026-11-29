@@ -31,7 +31,7 @@ import java.util.*;
 
 /** Explicit native-test run only. Real player commands, one controller, fixed generated
  * terrain, isolated profiles. No production gameplay activation or AllTheMons claim. */
-final class DeathmatchTrial {
+public final class DeathmatchTrial {
     private MilitaryMatchController controller;
     private MilitaryProfileStore store;
     private MinecraftDeathmatchTrialPort port;
@@ -50,7 +50,7 @@ final class DeathmatchTrial {
     private final Clock clock=Clock.systemUTC();
     private static final System.Logger LOG=System.getLogger("REAPXR/DeathmatchTrial");
 
-    void register(){
+    public void register(){
         var bus=NeoForge.EVENT_BUS;
         bus.addListener(EventPriority.HIGH,this::start);
         bus.addListener(this::commands);bus.addListener(this::tick);
@@ -69,7 +69,7 @@ final class DeathmatchTrial {
                     MapRotation.Variant.DOMINATION,MapRotation.Variant.GRANDE_DOMINATION,MapRotation.Variant.BR).contains(variant))
                 throw new IOException("Unsupported arena trial variant");
             map=PvpTrialMaps.definitions().stream().filter(m->m.variants().contains(variant)).findFirst().orElseThrow();
-            server.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false,server);
+            // Never change global survival gamerules from the shared arena host.
             var root=server.getWorldPath(LevelResource.ROOT).resolve("reapxr-deathmatch-trial");
             workspace=new MultiPvpWorkspace(level,root.resolve("generated"),false);
             var dimension=level.dimension().location().toString();
@@ -93,7 +93,7 @@ final class DeathmatchTrial {
                     return controller.launch(new GamesLobby.Plan(plan.settings(),plan.humans(),plan.arena(),plan.royale(),false,plan.mapId()));
                 });
             runtime=unified.binding();
-            var zombiePlan=ZombieTrial.prepareArena(level,ZOMBIE_OFFSET);
+            var zombiePlan=TrialZombieTerrain.prepareArena(level,ZOMBIE_OFFSET);
             for(var pvp:PvpTrialMaps.definitions())if(pvp.bounds().max().x()>=zombiePlan.bounds().min().x())
                 throw new IOException("Overlapping trial layouts");
             var zombies=unified.zombies();
@@ -104,7 +104,7 @@ final class DeathmatchTrial {
             });
             var damage=new ZombieMinecraftDamage(zombies,authority,life);
             var profiles=new ZombieProfileLifecycle(store,progress,new ZombieProgress(progress,root.resolve("records")));
-            var shop=new ZombieMinecraftShop(level,ZombieTrial.counter(ZOMBIE_OFFSET),Blocks.EMERALD_BLOCK);
+            var shop=new ZombieMinecraftShop(level,TrialZombieTerrain.counter(ZOMBIE_OFFSET),Blocks.EMERALD_BLOCK);
             zombieFactory=new ZombieNativeFactory(level,zombiePlan,new ZombieRecovery(snapshots),slots,profiles,bus,
                 ()->ready&&runtime.ready(),id->shop.bind(id,p->zombieFactory.owns(p,id)),
                 new ZombieMinecraftCombat.Authority(){
