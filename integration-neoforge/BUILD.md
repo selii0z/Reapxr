@@ -115,3 +115,7 @@ Les tâches `runDominationTrialServer` et `runLargeDominationTrialServer` réuti
 ### Interactions BR expérimentales
 
 Les blocs or des coffres distribuent un butin physique au clic droit ; les blocs émeraude représentent les stations. Le prototype permet `/reapxr_br buy ammo|plates|heal|self_revive|gas_mask`, `/reapxr_br contract bounty|supply|recon|most_wanted|supply_run|exceptional_chest` et `/reapxr_br offer weapon|attachment "<id TaCZ>"`. L'accès est réservé aux combattants vivants à portée d'une station authentifiée. Les offres respectent la capacité d'inventaire et le plafond provisoire de deux armes. Pas encore d'interface graphique de station, de remplacement d'arme, de livraison de largage ni de rachat de coéquipier. Les tests natifs incluent une course de ravitaillement et un achat de plaques ; les autres parcours restent à valider.
+
+### Largages expérimentaux
+
+Les trois types disposent d'un marqueur physique temporaire (bleu classe, orange ravitaillement, violet légendaire) placé dans le gaz sûr, sur une case libre et chargée. Les caisses de butin se récupèrent par clic droit et les classes via `/reapxr_br class preset 1` ou `/reapxr_br class custom 1` à portée de la caisse autorisée. Une classe remplace l'inventaire temporaire, pas la sauvegarde de survie. Achat LOADOUT : 10 000 $. Pas encore de parachute ni d'animation aérienne. Le test natif vérifie directement la pose idempotente et le nettoyage des marqueurs et la livraison de classe ; le parcours achat/claim complet reste à tester séparément des tests moteur.

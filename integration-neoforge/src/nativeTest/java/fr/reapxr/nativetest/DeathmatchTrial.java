@@ -139,10 +139,21 @@ final class DeathmatchTrial {
         if(!ready||variant!=MapRotation.Variant.BR||!(event.getEntity() instanceof ServerPlayer p)||p.serverLevel()!=level
                 ||event.getHand()!=net.minecraft.world.InteractionHand.MAIN_HAND)return;
         var pos=event.getPos();var block=new ArenaDefinition.Block(pos.getX(),pos.getY(),pos.getZ());
-        if(!map.chests().contains(block)&&!map.stations().contains(block))return;
-        event.setCanceled(true);
         var active=controller.active();if(active.isEmpty())return;
+        var drop=controller.royaleDrops(active.get().id(),p.getUUID()).stream().filter(d->d.location().equals(block)).findFirst();
+        if(!map.chests().contains(block)&&!map.stations().contains(block)&&drop.isEmpty())return;
+        event.setCanceled(true);
         try{
+            if(drop.isPresent()){
+                if(drop.get().type()==RoyaleEconomy.DropType.LOADOUT){
+                    if(port.royaleReach(active.get().id(),p.getUUID(),block))
+                        p.sendSystemMessage(Component.literal("Classe : /reapxr_br class preset <1-5> ou custom <1-10> (remplace ton équipement temporaire)"));
+                }else{
+                    boolean ok=controller.royaleClaimDrop(active.get().id(),p.getUUID(),drop.get().id(),null);
+                    p.displayClientMessage(Component.literal(ok?"Largage récupéré":"Largage indisponible ou inventaire plein"),true);
+                }
+                return;
+            }
             if(map.stations().contains(block)){
                 if(port.royaleReach(active.get().id(),p.getUUID(),block))
                     p.sendSystemMessage(Component.literal("Station BR : /reapxr_br buy <article> | /reapxr_br contract <type> | /reapxr_br offer <weapon|attachment> <id>"));
@@ -154,7 +165,7 @@ final class DeathmatchTrial {
     }
     private static final Set<RoyaleEconomy.Purchase> TRIAL_PURCHASES=Set.of(
         RoyaleEconomy.Purchase.AMMO,RoyaleEconomy.Purchase.PLATES,RoyaleEconomy.Purchase.HEAL,
-        RoyaleEconomy.Purchase.SELF_REVIVE,RoyaleEconomy.Purchase.GAS_MASK);
+        RoyaleEconomy.Purchase.SELF_REVIVE,RoyaleEconomy.Purchase.GAS_MASK,RoyaleEconomy.Purchase.LOADOUT);
     @FunctionalInterface private interface StationAction{
         boolean run(UUID session,UUID actor,ArenaDefinition.Block station)throws IOException;
     }
@@ -192,7 +203,26 @@ final class DeathmatchTrial {
                     com.mojang.brigadier.arguments.StringArgumentType.getString(c,"id"),kind.equals("attachment"))))));
         // Unlike the operator-only match launch, normal participants can use these commands.
         // Physical authority, reach and session membership are checked for each request.
-        event.getDispatcher().register(Commands.literal("reapxr_br").then(buy).then(contracts).then(offers));
+        var classes=Commands.literal("class");
+        for(var kind:List.of("preset","custom")){
+            boolean custom=kind.equals("custom");
+            classes.then(Commands.literal(kind).then(Commands.argument("slot",com.mojang.brigadier.arguments.IntegerArgumentType.integer(1,custom?10:5))
+                .executes(c->{
+                    var player=c.getSource().getPlayerOrException();
+                    try{
+                        if(!ready||variant!=MapRotation.Variant.BR||player.serverLevel()!=level)return 0;
+                        var active=controller.active().orElseThrow();
+                        var choice=new MatchLoadouts.Selection(custom,com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c,"slot")-1);
+                        for(var d:controller.royaleDrops(active.id(),player.getUUID())){
+                            if(d.type()!=RoyaleEconomy.DropType.LOADOUT||!port.royaleReach(active.id(),player.getUUID(),d.location()))continue;
+                            boolean ok=controller.royaleClaimDrop(active.id(),player.getUUID(),d.id(),choice);
+                            player.displayClientMessage(Component.literal(ok?"Classe équipée":"Classe indisponible"),true);return ok?1:0;
+                        }
+                    }catch(IOException|RuntimeException e){LOG.log(System.Logger.Level.ERROR,"BR class claim failed",e);}
+                    return 0;
+                })));
+        }
+        event.getDispatcher().register(Commands.literal("reapxr_br").then(buy).then(contracts).then(offers).then(classes));
     }
     private void commands(RegisterCommandsEvent event){
         registerRoyaleCommands(event);

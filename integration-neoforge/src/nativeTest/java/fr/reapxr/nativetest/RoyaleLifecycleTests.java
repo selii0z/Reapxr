@@ -131,12 +131,31 @@ public final class RoyaleLifecycleTests {
                 test.assertTrue(controller.royalePurchase(session,id,destination,RoyaleEconomy.Purchase.PLATES),"Plate purchase refused");
                 var bought=controller.hud(id).orElseThrow().view();
                 test.assertTrue(bought.cash()==paid.cash()-750&&bought.plates()==Math.min(5,paid.plates()+2),"Plate purchase mismatch");
-                // Full BR victory, offline handoff, drops and buyback remain separate tests.
+                // Direct trusted adapter probes: the existing core tests exercise
+                // drop entitlement and single-claim semantics separately.
+                var physicalDrops=new ArrayList<ArenaDefinition.Block>();
+                for(var type:RoyaleEconomy.DropType.values()){
+                    var drop=new RoyaleMatch.Drop(UUID.randomUUID(),type,type==RoyaleEconomy.DropType.LOADOUT?OptionalInt.of(0):OptionalInt.empty());
+                    var location=port.royalePlaceDrop(session,drop).orElseThrow();
+                    test.assertTrue(port.royalePlaceDrop(session,drop).orElseThrow().equals(location),"Drop replay moved marker");
+                    test.assertTrue(!physicalDrops.contains(location),"Overlapping drops");physicalDrops.add(location);
+                    var block=new net.minecraft.core.BlockPos(location.x(),location.y(),location.z());
+                    test.assertTrue(!level.getBlockState(block).isAir(),"Missing physical drop marker");
+                }
+                var kit=new MatchLoadouts.Kit("Test class",List.of(new MilitaryArmory.GunChoice("tacz:glock_17",List.of())),
+                    Optional.empty(),Optional.empty(),Optional.empty(),Set.of(),false,false);
+                var reward=new RoyaleInteractions.ClassReward(kit);
+                test.assertTrue(port.royaleCanDeliver(session,id,reward),"Class stage refused");
+                port.royaleDeliver(session,id,reward);
+                int equipped=0;for(int i=0;i<36;i++)if(IGun.getIGunOrNull(player.getInventory().getItem(i))!=null)equipped++;
+                test.assertTrue(equipped==1,"Class did not replace previous weapons");
+                // Full BR victory, offline handoff and buyback remain separate tests.
                 controller.recover();
                 test.assertTrue(controller.active().isEmpty()&&controller.available()&&maps.idle(),"BR session not released");
                 test.assertTrue(player.serverLevel()==origin&&player.position().distanceToSqr(position)<.01&&player.gameMode.getGameModeForPlayer()==mode,"BR survival position/mode");
                 test.assertTrue(player.getInventory().selected==7&&player.getInventory().getItem(7).is(Items.EMERALD)&&player.getInventory().getItem(7).getCount()==9&&!snapshots.hasPending(id),"BR survival inventory");
                 for(var fighter:roster)if(fighter.bot())test.assertTrue(level.getEntity(fighter.id())==null,"Residual BR bot");
+                for(var p:physicalDrops)test.assertTrue(level.getBlockState(new net.minecraft.core.BlockPos(p.x(),p.y(),p.z())).isAir(),"Residual BR drop");
             }catch(IOException|RuntimeException|AssertionError e){
                 if(controller.active().isPresent())try{controller.recover();}catch(IOException|RuntimeException cleanup){e.addSuppressed(cleanup);}
                 throw e;

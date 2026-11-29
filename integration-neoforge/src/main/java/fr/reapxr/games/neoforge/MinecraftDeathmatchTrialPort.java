@@ -78,7 +78,9 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
     @Override public void depart(UUID player,UUID requested)throws IOException{scope(requested);world.depart(player,requested);}
     @Override public void quiesce(UUID requested)throws IOException{if(id!=null){scope(requested);world.quiesce(requested);}}
     @Override public void cleanup(UUID requested)throws IOException{
-        if(id==null)return;scope(requested);world.cleanup(requested);
+        if(id==null)return;scope(requested);
+        if(loot!=null)loot.cleanup();
+        world.cleanup(requested);
         projection=null;candidates=Map.of();bounds=null;respawns=null;loot=null;royale=false;id=null;
     }
     @Override public void cleanupOrphans()throws IOException{world.cleanupOrphans();}
@@ -128,6 +130,11 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
             var metadata=services.gunForHit(e.get(),gun);
             return metadata!=null&&gun.equals(metadata.id())?metadata:null;
         }catch(IOException ex){return null;}
+    }
+    @Override public Optional<ArenaDefinition.Block> royalePlaceDrop(UUID requested,RoyaleMatch.Drop drop)throws IOException{
+        scope(requested);if(!running()||loot==null)return Optional.empty();
+        var gas=controller().royaleGas(requested);
+        return gas.isEmpty()?Optional.empty():loot.place(drop,gas.get());
     }
     @Override public boolean royaleReach(UUID requested,UUID actor,ArenaDefinition.Block location)throws IOException{
         scope(requested);return running()&&loot!=null&&loot.reach(actor,location);
