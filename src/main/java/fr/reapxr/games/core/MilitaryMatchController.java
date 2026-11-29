@@ -366,6 +366,12 @@ public final class MilitaryMatchController implements GamesLobby.Launcher {
         }catch(IOException|RuntimeException e){faulty=true;throw e;}
     }
     /** Native line-of-sight guard, in addition to world collisions. */
+    /** Read-only objective state for the trusted native arena adapter. No client authority. */
+    public List<DominationPoint.State> dominationObjectives(UUID session){
+        thread();
+        if(!running()||!run.id.equals(session)||run.arena==null||run.arena.rules().objectives()==0)return List.of();
+        return run.arena.objectives();
+    }
     public boolean smokeObscures(UUID session,BotBrain.Pos from,BotBrain.Pos to){thread();return running()&&run.id.equals(session)&&run.spatialCues!=null&&run.spatialCues.obscures(session,run.elapsed(),from,to);}
     /** Trusted physical callback; expired or already resolved tokens are ignored. */
     public boolean resolveArenaCommand(UUID session,UUID token,Set<UUID> targets)throws IOException{

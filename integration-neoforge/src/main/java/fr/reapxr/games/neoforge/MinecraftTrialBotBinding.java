@@ -72,6 +72,15 @@ final class MinecraftTrialBotBinding implements MinecraftBotWorld.Binding {
         // Rotate a bounded patrol shortlist. Exclude the current position so that a bot
         // does not endlessly select the same nearest waypoint.
         var sites=new ArrayList<BotBrain.Site>();
+        var member=roster.get(actor.getUUID());
+        if(member.side()!=null){
+            for(var site:DominationBotSites.forTeam(map,member.side(),controller.dominationObjectives(session))){
+                var dest=site.pos();
+                var box=actor.getDimensions(Pose.STANDING).makeBoundingBox(dest.x(),dest.y(),dest.z());
+                if(MinecraftArenaSpawn.safe(level,map.bounds(),actor,box,dest.x(),dest.y(),dest.z()))
+                    sites.add(site);
+            }
+        }
         var starts=map.spawns();
         int offset=Math.floorMod(actor.getUUID().hashCode()+(int)(tick/100),starts.size());
         for(int i=0;i<starts.size()&&sites.size()<6;i++){
