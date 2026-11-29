@@ -21,6 +21,12 @@ public final class GamesLobby {
             return new Settings(v,Preset.QUICK,n,v==Variant.BR?4:0,BotDifficulty.NORMAL,true,
                 v==Variant.BR?null:ArenaMatch.Rules.standard(arenaVariant(v)),Set.of(),true,true,true);
         }
+        /** Canonical 60-fighter BR, with the squad size explicitly selected in the lobby. */
+        public static Settings royale60(int squad){
+            if(squad<1||squad>4)throw new IllegalArgumentException("Squad size");
+            if(squad==4)return quick(Variant.BR);
+            return new Settings(Variant.BR,Preset.CUSTOM,60,squad,BotDifficulty.NORMAL,true,null,Set.of(),true,true,true);
+        }
         public boolean teamMatch(){return variant==Variant.TEAM||variant==Variant.DOMINATION||variant==Variant.GRANDE_DOMINATION;}
         public GameCoordinator.Mode mode(){return switch(variant){case BR->GameCoordinator.Mode.BATTLE_ROYALE;case DOMINATION,GRANDE_DOMINATION->GameCoordinator.Mode.DOMINATION;case TEAM,INDIVIDUAL->GameCoordinator.Mode.MATCH_A_MORT;case ZOMBIES->GameCoordinator.Mode.ZOMBIES;};}
     }

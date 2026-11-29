@@ -32,6 +32,13 @@ public final class GamesLobbyTest {
     }
     public static void main(String[] args)throws Exception{
         selectedMapAndGroupRevision();
+        for(int squad=1;squad<=4;squad++){
+            var settings=Settings.royale60(squad);
+            check(settings.variant()==BR&&settings.fighters()==60&&settings.squadSize()==squad&&settings.fillBots());
+            check(settings.equals(GamesWire.decodeRequest(GamesWire.encodeRequest(new GamesWire.Configure(UUID.randomUUID(),0,settings))) instanceof GamesWire.Configure c?c.settings():null));
+        }
+        rejects(()->Settings.royale60(0),IllegalArgumentException.class);
+        rejects(()->Settings.royale60(5),IllegalArgumentException.class);
         var a=UUID.randomUUID();var b=UUID.randomUUID();var c=UUID.randomUUID();var outsiders=UUID.randomUUID();var online=new HashSet<>(Set.of(a,b,c,outsiders));
         var parties=new PartyRegistry();var available=new AtomicBoolean(true);var fail=new AtomicBoolean(false);var last=new AtomicReference<Plan>();var launched=new AtomicInteger();
         var policy=new AtomicReference<>(new Policy(EnumSet.allOf(GameCoordinator.Mode.class),100,100));
@@ -62,6 +69,12 @@ public final class GamesLobbyTest {
         check(sixty.canLaunch());lobby.launch(a,sixty.draft().token(),sixty.draft().revision());
         check(last.get().royale().size()==60);check(last.get().royale().stream().filter(RoyaleMatch.Fighter::bot).count()==58);
         check(last.get().royale().stream().map(RoyaleMatch.Fighter::team).distinct().count()==15);
+        available.set(true);var duoBase=lobby.open(a).draft();
+        var solo=lobby.configure(a,duoBase.token(),duoBase.revision(),Settings.royale60(1));check(!solo.canLaunch());
+        var duo=lobby.configure(a,solo.draft().token(),solo.draft().revision(),Settings.royale60(2));check(duo.canLaunch());
+        lobby.launch(a,duo.draft().token(),duo.draft().revision());
+        check(last.get().royale().stream().map(RoyaleMatch.Fighter::team).distinct().count()==30);
+        check(last.get().royale().stream().filter(f->!f.bot()).allMatch(f->f.team()==0));
         available.set(true);var current=lobby.open(a);
         var standard=Settings.quick(INDIVIDUAL);var altered=new ArenaMatch.Rules(ArenaMatch.Variant.INDIVIDUAL,50,12000,150,false,100);
         var badWeapon=new Settings(INDIVIDUAL,Preset.CUSTOM,12,0,BotDifficulty.NORMAL,true,altered,Set.of("foreign:weapon"),false,true,false);rejects(()->lobby.configure(a,current.draft().token(),current.draft().revision(),badWeapon),IllegalArgumentException.class);

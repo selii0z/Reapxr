@@ -169,3 +169,7 @@ Après GameTests et démarrage dédié, le CI assemble un JAR candidat distinct,
 ### Validation du JAR installé
 
 Correction de l'import `java.util.List` manquant dans TrialZombieTerrain (échec du premier essai de packaging). La CI installe maintenant NeoForge 21.1.249 dans un répertoire neuf et démarre via le vrai `run.sh`, avec uniquement le candidat REAPXR, TaCZ 1.2.0 et Curios 9.5.1. Le test exige le signal de disponibilité, les commandes communes, l'identité alpha1, l'absence du mod GameTest et l'arrêt propre. L'artifact téléchargeable n'est conservé qu'après cette vérification ; il reste expérimental et ne prouve pas la compatibilité avec tous les mods AllTheMons, le rendu client ou le combat réel à deux clients.
+
+### Sélecteur BR60 et actualisation du salon
+
+Les quatre formats Solo/Duo/Trio/Escouade sont maintenant accessibles dans le salon graphique. Le chef choisit le format, la taille du groupe est vérifiée côté client pour l'affichage et côté serveur avant le lancement. Le salon se rafraîchit toutes les 40 ticks sans effacer les contrôles ni contourner les révisions. Les tests de modèle couvrent la sérialisation des quatre choix, les valeurs interdites et un groupe de deux en duo (30 équipes, 58 bots). Le rendu client reste à vérifier.
