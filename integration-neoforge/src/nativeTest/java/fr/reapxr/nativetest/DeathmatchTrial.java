@@ -35,7 +35,8 @@ final class DeathmatchTrial {
     private ServerLevel level;
     private ArenaDefinition map;
     private MapRotation.Variant variant;
-    private GeneratedPvpWorkspace workspace;
+    private MultiPvpWorkspace workspace;
+    private ArenaSessionManager maps;
     private boolean booted;
     private boolean ready;
     private MilitaryRuntimeBinding runtime;
@@ -62,16 +63,16 @@ final class DeathmatchTrial {
             map=PvpTrialMaps.definitions().stream().filter(m->m.variants().contains(variant)).findFirst().orElseThrow();
             server.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false,server);
             var root=server.getWorldPath(LevelResource.ROOT).resolve("reapxr-deathmatch-trial");
-            workspace=new GeneratedPvpWorkspace(level,map,root.resolve("generated"));
+            workspace=new MultiPvpWorkspace(level,root.resolve("generated"),false);
             var dimension=level.dimension().location().toString();
-            var maps=new ArenaSessionManager(workspace,dimension,List.of(map));
+            maps=new ArenaSessionManager(workspace,dimension,PvpTrialMaps.definitions());
             var snapshots=new SurvivalSnapshotStore(root.resolve("pending"));
             var slots=MinecraftModSlotRegistry.forInstalledMods(Set.of(),Map.of());
             store=new MilitaryProfileStore(root.resolve("profiles"));
             var catalog=ArmoryCatalog.base();
             var progress=new MilitaryProgressService(store,catalog,rank->100,WeaponProgress::proposedCurve);
-            port=new MinecraftDeathmatchTrialPort(level,maps,()->controller,snapshots,slots,catalog,new Services(level,map));
-            if(variant==MapRotation.Variant.BR)port.enableAerialTrial();
+            port=new MinecraftDeathmatchTrialPort(level,maps,()->controller,snapshots,slots,catalog,new Services(level,maps));
+            port.enableAerialTrial();
             controller=new MilitaryMatchController(port,maps,snapshots,store,progress,catalog,dimension,clock,new Random(),60);
             var equipment=new MinecraftEquipmentGate(controller,port::equipmentSession);
             var isolation=new ArenaIsolation(dimension);
@@ -88,7 +89,7 @@ final class DeathmatchTrial {
                 controller::catalog,id->server.getPlayerList().getPlayer(id)!=null,
                 ()->ready&&controller.available(),
                 plan->{
-                    if(!ready||!map.variants().contains(plan.settings().variant()))throw new IOException("Trial mode unavailable");
+                    if(!ready)throw new IOException("Trial mode unavailable");
                     // Preserve trial isolation: menu launches use the same validated plan,
                     // but do not grant progression from generated test arenas.
                     return controller.launch(new GamesLobby.Plan(plan.settings(),plan.humans(),plan.arena(),plan.royale(),false,plan.mapId()));
@@ -100,21 +101,25 @@ final class DeathmatchTrial {
             // The dedicated run must validate its actual custom dimension; the
             // GameTest Nether fallback is deliberately inaccessible here.
             workspace.warm();
-            PvpTrialTerrain.prepare(level,map);
-            PvpTrialTerrain.verify(level,map);
+            for(var definition:PvpTrialMaps.definitions()){
+                PvpTrialTerrain.prepare(level,definition);
+                PvpTrialTerrain.verify(level,definition);
+            }
             booted=true;
             LOG.log(System.Logger.Level.INFO,"Deathmatch trial terrain verified; awaiting entity chunk readiness");
         }catch(IOException|RuntimeException e){LOG.log(System.Logger.Level.ERROR,"Deathmatch trial boot failed",e);}
     }
     static final class Services implements MinecraftDeathmatchTrialPort.Services {
         private final ServerLevel level;
-        private final ArenaDefinition map;
-        Services(ServerLevel level,ArenaDefinition map){this.level=Objects.requireNonNull(level);this.map=Objects.requireNonNull(map);}
+        private final java.util.function.Supplier<ArenaDefinition> activeMap;
+        Services(ServerLevel level,ArenaDefinition map){this(level,()->map);}
+        Services(ServerLevel level,ArenaSessionManager maps){this(level,()->maps.active().map(ArenaSessionManager.Active::map).orElse(null));}
+        private Services(ServerLevel level,java.util.function.Supplier<ArenaDefinition> activeMap){this.level=Objects.requireNonNull(level);this.activeMap=Objects.requireNonNull(activeMap);}
         public boolean legacyActive(){return false;}
         public MinecraftBotWorld.Binding botBinding(UUID session,ArenaDefinition definition){
             return new MinecraftBotWorld.Binding(){
                 public MilitaryBotEntity newBot(ServerLevel target)throws IOException{return MilitaryEntities.create(target);}
-                public boolean authorized(UUID id,UUID fighter){return session.equals(id)&&map.equals(definition);}
+                public boolean authorized(UUID id,UUID fighter){return session.equals(id)&&definition.equals(activeMap.get());}
                 public boolean canFight(UUID fighter){return false;} // wrapped by native trial perception
                 public boolean enemy(UUID actor,UUID target){return false;}
                 public Optional<BotMatchRuntime.Senses> senses(PathfinderMob actor,long tick){return Optional.empty();}
@@ -131,7 +136,7 @@ final class DeathmatchTrial {
             // The port independently checks physical occupancy, geometry and line of sight.
             return new SafeSpawnSelector.Candidate(id,Double.MAX_VALUE,false,true,false);
         }
-        public boolean safeRespawn(UUID session,ServerPlayer player,ArenaDefinition.Block spawn){return map.spawns().contains(spawn);}
+        public boolean safeRespawn(UUID session,ServerPlayer player,ArenaDefinition.Block spawn){var map=activeMap.get();return map!=null&&map.spawns().contains(spawn);}
         public void suspendCombat(ServerPlayer p){p.stopUsingItem();var op=IGunOperator.fromLivingEntity(p);op.cancelReload();op.aim(false);}
         public void depart(UUID session,UUID player){
             var p=level.getServer().getPlayerList().getPlayer(player);
@@ -151,11 +156,14 @@ final class DeathmatchTrial {
             victims.forEach(Projectile::discard);
         }
     }
+    private boolean runningRoyale(){return ready&&maps!=null&&maps.active().filter(a->a.running()&&a.variant()==MapRotation.Variant.BR).isPresent();}
+    private ArenaDefinition activeMap(){return maps.active().orElseThrow().map();}
     private void lootClick(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock event){
-        if(!ready||variant!=MapRotation.Variant.BR||!(event.getEntity() instanceof ServerPlayer p)||p.serverLevel()!=level
+        if(!runningRoyale()||!(event.getEntity() instanceof ServerPlayer p)||p.serverLevel()!=level
                 ||event.getHand()!=net.minecraft.world.InteractionHand.MAIN_HAND)return;
         var pos=event.getPos();var block=new ArenaDefinition.Block(pos.getX(),pos.getY(),pos.getZ());
         var active=controller.active();if(active.isEmpty())return;
+        var map=activeMap();
         var drop=controller.royaleDrops(active.get().id(),p.getUUID()).stream().filter(d->d.location().equals(block)).findFirst();
         if(!map.chests().contains(block)&&!map.stations().contains(block)&&drop.isEmpty())return;
         event.setCanceled(true);
@@ -189,10 +197,10 @@ final class DeathmatchTrial {
                               StationAction action)throws com.mojang.brigadier.exceptions.CommandSyntaxException{
         var player=context.getSource().getPlayerOrException();
         try{
-            if(!ready||variant!=MapRotation.Variant.BR||player.serverLevel()!=level)
+            if(!runningRoyale()||player.serverLevel()!=level)
                 throw new IllegalStateException("Station BR indisponible");
             var active=controller.active().orElseThrow();
-            for(var station:map.stations()){
+            for(var station:activeMap().stations()){
                 if(!port.royaleReach(active.id(),player.getUUID(),station))continue;
                 boolean ok=action.run(active.id(),player.getUUID(),station);
                 if(ok)context.getSource().sendSuccess(()->Component.literal("Transaction BR validée"),false);
@@ -208,7 +216,7 @@ final class DeathmatchTrial {
                             FieldAction action)throws com.mojang.brigadier.exceptions.CommandSyntaxException{
         var player=context.getSource().getPlayerOrException();
         try{
-            if(!ready||variant!=MapRotation.Variant.BR||player.serverLevel()!=level)return 0;
+            if(!runningRoyale()||player.serverLevel()!=level)return 0;
             var active=controller.active().orElseThrow();
             boolean ok=action.run(active.id(),player.getUUID());
             player.displayClientMessage(Component.literal(ok?"Action commencée":"Action indisponible"),true);
@@ -238,7 +246,7 @@ final class DeathmatchTrial {
                 .executes(c->{
                     var player=c.getSource().getPlayerOrException();
                     try{
-                        if(!ready||variant!=MapRotation.Variant.BR||player.serverLevel()!=level)return 0;
+                        if(!runningRoyale()||player.serverLevel()!=level)return 0;
                         var active=controller.active().orElseThrow();
                         var choice=new MatchLoadouts.Selection(custom,com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c,"slot")-1);
                         for(var d:controller.royaleDrops(active.id(),player.getUUID())){
@@ -300,7 +308,7 @@ final class DeathmatchTrial {
         if(!booted)return;
         if(!ready&&workspace.ready()){
             ready=true;
-            LOG.log(System.Logger.Level.INFO,"Arena trial "+variant+" ready for /reapxr_pvp_trial start");
+            LOG.log(System.Logger.Level.INFO,"Arena trial "+variant+" ready for /reapxr_pvp_trial start (all PvP maps available)");
         }
         if(!ready)return;
         try{

@@ -28,12 +28,12 @@ public final class RoyaleLifecycleTests {
             var level=Objects.requireNonNull(server.getLevel(Level.NETHER));
             var map=PvpTrialMaps.definitions().stream().filter(m->m.id().equals("trial-br")).findFirst().orElseThrow();
             var root=server.getWorldPath(LevelResource.ROOT).resolve("reapxr-native-tests").resolve(UUID.randomUUID().toString());
-            var workspace=GeneratedPvpWorkspace.forGameTest(level,map,root.resolve("generated"));
+            var workspace=new MultiPvpWorkspace(level,root.resolve("generated"),true);
             try{workspace.warm();}catch(IOException e){throw new UncheckedIOException(e);}
             awaitChunks(test,workspace,map,root,40);
         });
     }
-    private static void awaitChunks(GameTestHelper test,GeneratedPvpWorkspace workspace,ArenaDefinition map,
+    private static void awaitChunks(GameTestHelper test,MultiPvpWorkspace workspace,ArenaDefinition map,
                                     java.nio.file.Path root,int attempts){
         test.runAfterDelay(10,()->{
             if(!workspace.ready()&&attempts>1){awaitChunks(test,workspace,map,root,attempts-1);return;}
@@ -47,7 +47,7 @@ public final class RoyaleLifecycleTests {
             }
         });
     }
-    private static void run(GameTestHelper test,GeneratedPvpWorkspace workspace,ArenaDefinition map,java.nio.file.Path root)throws IOException{
+    private static void run(GameTestHelper test,MultiPvpWorkspace workspace,ArenaDefinition map,java.nio.file.Path root)throws IOException{
         var server=test.getLevel().getServer();var level=Objects.requireNonNull(server.getLevel(Level.NETHER));
         var player=InventoryTests.connectedPlayer(test,"ReapxrRoyale");
         var origin=player.serverLevel();var position=player.position();var mode=player.gameMode.getGameModeForPlayer();
@@ -55,11 +55,11 @@ public final class RoyaleLifecycleTests {
         player.getInventory().setItem(7,new ItemStack(Items.EMERALD,9));player.getInventory().selected=7;
         var id=player.getUUID();var snapshots=new SurvivalSnapshotStore(root.resolve("pending"));
         var slots=MinecraftModSlotRegistry.forInstalledMods(Set.of(),Map.of());var dimension=level.dimension().location().toString();
-        var maps=new ArenaSessionManager(workspace,dimension,List.of(map));var catalog=ArmoryCatalog.base();
+        var maps=new ArenaSessionManager(workspace,dimension,PvpTrialMaps.definitions());var catalog=ArmoryCatalog.base();
         try(var store=new MilitaryProfileStore(root.resolve("profiles"))){
             var progress=new MilitaryProgressService(store,catalog,rank->100,WeaponProgress::proposedCurve);
             var ref=new AtomicReference<MilitaryMatchController>();
-            var port=new MinecraftDeathmatchTrialPort(level,maps,ref::get,snapshots,slots,catalog,new DeathmatchTrial.Services(level,map));
+            var port=new MinecraftDeathmatchTrialPort(level,maps,ref::get,snapshots,slots,catalog,new DeathmatchTrial.Services(level,maps));
             var controller=new MilitaryMatchController(port,maps,snapshots,store,progress,catalog,dimension,Clock.systemUTC(),new Random(27),2);
             ref.set(controller);controller.recoverBoot();
             var roster=new ArrayList<RoyaleMatch.Fighter>();
@@ -273,7 +273,7 @@ public final class RoyaleLifecycleTests {
                 test.assertTrue(!snapshots.hasPending(id)&&player.getInventory().getItem(7).is(Items.EMERALD),"BR60 inventory restoration");
                 // Exercise the same authenticated runtime/network path as the GUI.
                 var parties=new PartyRegistry();
-                var lobby=new GamesLobby(parties,catalog,()->new GamesLobby.Policy(Set.of(GameCoordinator.Mode.BATTLE_ROYALE),100,100),
+                var lobby=new GamesLobby(parties,catalog,()->new GamesLobby.Policy(Set.of(GameCoordinator.Mode.BATTLE_ROYALE,GameCoordinator.Mode.DOMINATION,GameCoordinator.Mode.MATCH_A_MORT),100,100),
                     controller::catalog,p->server.getPlayerList().getPlayer(p)!=null,controller::available,
                     p->controller.launch(new GamesLobby.Plan(p.settings(),p.humans(),p.arena(),p.royale(),false,p.mapId())));
                 var runtime=new MilitaryRuntimeBinding(controller,new GamesNetwork(lobby,controller::active,controller));
@@ -299,6 +299,31 @@ public final class RoyaleLifecycleTests {
                 for(int i=0;i<5;i++)runtime.tick();
                 for(var packet:runtime.hud(id,listener))state.accept(packet);
                 test.assertTrue(state.hud().isEmpty()&&state.tactical().isEmpty(),"Menu HUD not cleared");
+                for(var mode:List.of(MapRotation.Variant.DOMINATION,MapRotation.Variant.INDIVIDUAL,MapRotation.Variant.BR)){
+                    state.accept(runtime.receive(id,listener,open).orElseThrow());
+                    var d=state.lobby().orElseThrow().draft();
+                    state.accept(runtime.receive(id,listener,GamesWire.encodeRequest(new GamesWire.Configure(d.token(),d.revision(),GamesLobby.Settings.quick(mode)))).orElseThrow());
+                    d=state.lobby().orElseThrow().draft();
+                    if(d.settings().teamMatch()){
+                        state.accept(runtime.receive(id,listener,GamesWire.encodeRequest(new GamesWire.ChooseSide(d.token(),d.revision(),ArenaMatch.Side.BLUE))).orElseThrow());
+                        d=state.lobby().orElseThrow().draft();
+                    }
+                    var selected=PvpTrialMaps.definitions().stream().filter(m->m.variants().contains(mode)).findFirst().orElseThrow();
+                    test.assertTrue(state.lobby().orElseThrow().canLaunch(),"Map switch lobby unavailable "+mode);
+                    state.accept(runtime.receive(id,listener,GamesWire.encodeRequest(new GamesWire.Launch(d.token(),d.revision(),selected.id()))).orElseThrow());
+                    var switched=state.started().orElseThrow();
+                    for(int i=0;i<35;i++)runtime.tick();
+                    for(var packet:runtime.hud(id,listener))state.accept(packet);
+                    test.assertTrue(maps.active().orElseThrow().map().equals(selected)&&state.hud().orElseThrow().session().equals(switched),"Wrong switched map");
+                    test.assertTrue(selected.bounds().contains(new ArenaDefinition.Block(player.blockPosition().getX(),player.blockPosition().getY(),player.blockPosition().getZ())),"Player outside switched map");
+                    var bots=controller.physicalRoster(switched).stream().filter(m->m.kind()==PhysicalMatchFrame.Kind.BOT).map(PhysicalMatchFrame.Member::entity).toList();
+                    runtime.recover();
+                    for(int i=0;i<25;i++)runtime.tick();
+                    for(var packet:runtime.hud(id,listener))state.accept(packet);
+                    test.assertTrue(state.hud().isEmpty()&&maps.idle()&&controller.available(),"Map switch cleanup");
+                    test.assertTrue(player.serverLevel()==origin&&player.getInventory().getItem(7).is(Items.EMERALD)&&!snapshots.hasPending(id),"Map switch survival restore");
+                    for(var bot:bots)test.assertTrue(level.getEntity(bot)==null,"Map switch residual bot");
+                }
                 runtime.stop();
                 test.assertTrue(!snapshots.hasPending(id),"Menu recovery pending");
             }catch(IOException|RuntimeException|AssertionError e){
