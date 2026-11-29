@@ -61,7 +61,7 @@ final class DeathmatchTrial {
             store=new MilitaryProfileStore(root.resolve("profiles"));
             var catalog=ArmoryCatalog.base();
             var progress=new MilitaryProgressService(store,catalog,rank->100,WeaponProgress::proposedCurve);
-            port=new MinecraftDeathmatchTrialPort(level,maps,()->controller,snapshots,slots,catalog,new Services());
+            port=new MinecraftDeathmatchTrialPort(level,maps,()->controller,snapshots,slots,catalog,new Services(level,map));
             controller=new MilitaryMatchController(port,maps,snapshots,store,progress,catalog,dimension,clock,new Random(),60);
             var equipment=new MinecraftEquipmentGate(controller,port::equipmentSession);
             var isolation=new ArenaIsolation(dimension);
@@ -81,7 +81,10 @@ final class DeathmatchTrial {
             LOG.log(System.Logger.Level.INFO,"Deathmatch trial terrain verified; ready for /reapxr_pvp_trial start");
         }catch(IOException|RuntimeException e){LOG.log(System.Logger.Level.ERROR,"Deathmatch trial boot failed",e);}
     }
-    private final class Services implements MinecraftDeathmatchTrialPort.Services {
+    static final class Services implements MinecraftDeathmatchTrialPort.Services {
+        private final ServerLevel level;
+        private final ArenaDefinition map;
+        Services(ServerLevel level,ArenaDefinition map){this.level=Objects.requireNonNull(level);this.map=Objects.requireNonNull(map);}
         public boolean legacyActive(){return false;}
         public MinecraftBotWorld.Binding botBinding(UUID session,ArenaDefinition definition){
             return new MinecraftBotWorld.Binding(){

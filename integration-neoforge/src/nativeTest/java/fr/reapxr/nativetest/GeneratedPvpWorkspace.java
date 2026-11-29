@@ -19,10 +19,20 @@ final class GeneratedPvpWorkspace implements ArenaSessionManager.Workspace {
     private UUID active;
     // Reuse the already validated chunk lease adapter; trial server modes are mutually exclusive.
     private final ZombieChunkTickets tickets;
+    private final boolean gameTest;
     GeneratedPvpWorkspace(ServerLevel level,ArenaDefinition map,Path diagnosticPath){
+        this(level,map,diagnosticPath,false);
+    }
+    static GeneratedPvpWorkspace forGameTest(ServerLevel level,ArenaDefinition map,Path path){
+        if(!(level.getServer() instanceof net.minecraft.gametest.framework.GameTestServer)
+                ||!net.minecraft.world.level.Level.NETHER.equals(level.dimension()))
+            throw new IllegalArgumentException("Not a disposable GameTest dimension");
+        return new GeneratedPvpWorkspace(level,map,path,true);
+    }
+    private GeneratedPvpWorkspace(ServerLevel level,ArenaDefinition map,Path diagnosticPath,boolean gameTest){
         this.level=Objects.requireNonNull(level);this.map=Objects.requireNonNull(map);
-        this.diagnosticPath=Objects.requireNonNull(diagnosticPath);
-        if(!PvpTrialTerrain.DIMENSION.equals(level.dimension()))throw new IllegalArgumentException("Wrong trial dimension");
+        this.diagnosticPath=Objects.requireNonNull(diagnosticPath);this.gameTest=gameTest;
+        if(!gameTest&&!PvpTrialTerrain.DIMENSION.equals(level.dimension()))throw new IllegalArgumentException("Wrong trial dimension");
         tickets=new ZombieChunkTickets(level);
     }
     @Override public boolean available(ArenaDefinition definition){return map.equals(definition);}
@@ -35,7 +45,7 @@ final class GeneratedPvpWorkspace implements ArenaSessionManager.Workspace {
             for(int z=Math.floorDiv(min.z(),16);z<=Math.floorDiv(max.z(),16);z++)
                 chunks.add(new ZombieArenaPlan.Chunk(x,z));
         if(!tickets.acquire(id,chunks))throw new IOException("PvP chunk lease unavailable");
-        PvpTrialTerrain.prepare(level,map);
+        if(gameTest)PvpTrialTerrain.prepareGameTest(level,map);else PvpTrialTerrain.prepare(level,map);
         return diagnosticPath.resolve(id.toString()); // identity only; no native world is mounted from this path
     }
     @Override public void cleanup(UUID id)throws IOException{
