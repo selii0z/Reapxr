@@ -11,7 +11,7 @@ import java.util.function.Supplier;
 /** Arena PvP port for the native trial only (deathmatch and domination). Reuses the existing match controller
  * and its single tick loop. The fixture still supplies the dedicated workspace, entity
  * registration, event guards and trustworthy combat/respawn observations.
- * BR is experimental: initial deployment/combat only, no loot, buyback or offline handoff. */
+ * BR is experimental: human chest loot and ammo purchases; no buyback or offline handoff. */
 public final class MinecraftDeathmatchTrialPort implements MilitaryMatchController.Port {
     public interface Services extends MinecraftPvpTrialSession.Hooks, MinecraftSessionProjection.Controls {
         /** Resolve metadata from a trusted native weapon event, not the client or a guessed gun. */
@@ -26,6 +26,9 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
     private final MinecraftWorldPort world;
     private MinecraftSessionProjection projection;
     private boolean royale;
+    private MinecraftRoyaleTrialLoot loot;
+    private final SurvivalSnapshotStore snapshots;
+    private final ArmoryCatalog catalog;
     private UUID id;
     private ArenaDefinition.Bounds bounds;
     private MinecraftTrialRespawns respawns;
@@ -36,6 +39,7 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
             MinecraftModSlotRegistry slots,ArmoryCatalog catalog,Services services) {
         this.level=Objects.requireNonNull(level);this.controller=Objects.requireNonNull(controller);
         this.services=Objects.requireNonNull(services);
+        this.snapshots=Objects.requireNonNull(snapshots);this.catalog=Objects.requireNonNull(catalog);
         session=new MinecraftPvpTrialSession(level,maps,()->controller().active(),snapshots,slots,catalog,services);
         world=new MinecraftWorldPort(level.getServer(),new MinecraftPlayerSnapshot(new MinecraftSurvivalState(slots)),session);
     }
@@ -65,6 +69,7 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
         for(int i=0;i<map.spawns().size();i++)next.put("spawn_"+i,map.spawns().get(i));
         candidates=Map.copyOf(next);
         respawns=royale?null:new MinecraftTrialRespawns(level,map,plan,this::entity);
+        loot=royale?new MinecraftRoyaleTrialLoot(level,id,map,snapshots,catalog,this::entity):null;
     }
     @Override public void prepare(GameCoordinator.Session s)throws IOException{scope(s.id());world.prepare(s);}
     @Override public void enter(UUID player,UUID requested)throws IOException{scope(requested);world.enter(player,requested);}
@@ -74,7 +79,7 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
     @Override public void quiesce(UUID requested)throws IOException{if(id!=null){scope(requested);world.quiesce(requested);}}
     @Override public void cleanup(UUID requested)throws IOException{
         if(id==null)return;scope(requested);world.cleanup(requested);
-        projection=null;candidates=Map.of();bounds=null;respawns=null;royale=false;id=null;
+        projection=null;candidates=Map.of();bounds=null;respawns=null;loot=null;royale=false;id=null;
     }
     @Override public void cleanupOrphans()throws IOException{world.cleanupOrphans();}
     @Override public Map<UUID,GasZone.Position> royaleSpawns(UUID requested,GamesLobby.Plan plan,ArenaDefinition map)throws IOException{
@@ -123,6 +128,16 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
             var metadata=services.gunForHit(e.get(),gun);
             return metadata!=null&&gun.equals(metadata.id())?metadata:null;
         }catch(IOException ex){return null;}
+    }
+    @Override public boolean royaleReach(UUID requested,UUID actor,ArenaDefinition.Block location)throws IOException{
+        scope(requested);return running()&&loot!=null&&loot.reach(actor,location);
+    }
+    @Override public boolean royaleCanDeliver(UUID requested,UUID actor,RoyaleInteractions.Reward reward)throws IOException{
+        scope(requested);return running()&&loot!=null&&loot.canDeliver(actor,reward);
+    }
+    @Override public void royaleDeliver(UUID requested,UUID actor,RoyaleInteractions.Reward reward)throws IOException{
+        scope(requested);if(!running()||loot==null)throw new IOException("BR delivery unavailable");
+        loot.deliver(actor,reward);
     }
     @Override public boolean defending(UUID actor,UUID victim){return false;}
     @Override public void notices(List<MilitaryCombatEvents.Notice> notices){/* controller retains personal HUD notices */}

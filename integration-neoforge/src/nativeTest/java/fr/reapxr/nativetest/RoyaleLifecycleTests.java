@@ -96,8 +96,28 @@ public final class RoyaleLifecycleTests {
                 test.assertTrue(controller.hud(id).orElseThrow().view().alive()==15,"BR alive count");
                 var victim=(MilitaryBotEntity)level.getEntity(target);
                 test.assertTrue(!victim.militaryActive()&&victim.isInvisible(),"Eliminated avatar still active");
-                // Finish this first test by interruption: a full BR victory and loot
-                // delivery are separate scenarios, not implicitly validated here.
+                var chest=controller.royaleChests(session).stream().sorted(Comparator.comparingInt(ArenaDefinition.Block::x).thenComparingInt(ArenaDefinition.Block::z)).findFirst().orElseThrow();
+                var far=map.spawns().stream().max(Comparator.comparingDouble(p->Math.hypot(p.x()-chest.x(),p.z()-chest.z()))).orElseThrow();
+                test.assertTrue(player.teleportTo(level,far.x()+.5,far.y(),far.z()+.5,Set.of(),0,0),"Far loot test teleport");
+                test.assertTrue(!controller.openRoyaleChest(session,id,chest),"Remote chest accepted");
+                test.assertTrue(player.teleportTo(level,chest.x()+.5,chest.y(),chest.z()-1.5,Set.of(),0,0),"Chest test teleport");
+                var original=new ArrayList<ItemStack>();for(int i=0;i<36;i++)original.add(player.getInventory().getItem(i).copy());
+                for(int i=0;i<36;i++)player.getInventory().setItem(i,new ItemStack(Items.COBBLESTONE,64));
+                test.assertTrue(!controller.openRoyaleChest(session,id,chest),"Full inventory consumed chest");
+                for(int i=0;i<36;i++)player.getInventory().setItem(i,original.get(i));
+                var before=controller.hud(id).orElseThrow().view();
+                test.assertTrue(controller.openRoyaleChest(session,id,chest),"Chest loot rejected");
+                var after=controller.hud(id).orElseThrow().view();
+                test.assertTrue(after.cash()>before.cash()&&after.plates()>before.plates(),"Chest model reward missing");
+                int guns=0;for(int i=0;i<36;i++)if(IGun.getIGunOrNull(player.getInventory().getItem(i))!=null)guns++;
+                test.assertTrue(guns==2,"Physical chest weapon missing");
+                test.assertTrue(!controller.openRoyaleChest(session,id,chest),"Duplicate chest accepted");
+                test.assertTrue(controller.hud(id).orElseThrow().view().cash()==after.cash(),"Duplicate cash reward");
+                var station=map.stations().stream().findFirst().orElseThrow();
+                test.assertTrue(player.teleportTo(level,station.x()+.5,station.y(),station.z()-1.5,Set.of(),0,0),"Station test teleport");
+                test.assertTrue(controller.royalePurchase(session,id,station,RoyaleEconomy.Purchase.AMMO),"Ammo purchase refused");
+                test.assertTrue(controller.hud(id).orElseThrow().view().cash()==after.cash()-500,"Ammo debit mismatch");
+                // Full BR victory, offline handoff, drops and buyback remain separate tests.
                 controller.recover();
                 test.assertTrue(controller.active().isEmpty()&&controller.available()&&maps.idle(),"BR session not released");
                 test.assertTrue(player.serverLevel()==origin&&player.position().distanceToSqr(position)<.01&&player.gameMode.getGameModeForPlayer()==mode,"BR survival position/mode");

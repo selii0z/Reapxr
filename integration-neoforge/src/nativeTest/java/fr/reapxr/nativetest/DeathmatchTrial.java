@@ -48,6 +48,7 @@ final class DeathmatchTrial {
         bus.addListener(this::login);bus.addListener(this::logout);
         bus.addListener(this::stopping);bus.addListener(this::stopped);
         bus.addListener(this::join);
+        bus.addListener(EventPriority.HIGH,this::lootClick);
     }
     private void start(ServerStartedEvent event){
         try {
@@ -133,6 +134,18 @@ final class DeathmatchTrial {
                 &&(owner==null||shot.getOwner()!=null&&owner.equals(shot.getOwner().getUUID())))victims.add(shot);
             victims.forEach(Projectile::discard);
         }
+    }
+    private void lootClick(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock event){
+        if(!ready||variant!=MapRotation.Variant.BR||!(event.getEntity() instanceof ServerPlayer p)||p.serverLevel()!=level
+                ||event.getHand()!=net.minecraft.world.InteractionHand.MAIN_HAND)return;
+        var pos=event.getPos();var block=new ArenaDefinition.Block(pos.getX(),pos.getY(),pos.getZ());
+        if(!map.chests().contains(block))return;
+        event.setCanceled(true);
+        var active=controller.active();if(active.isEmpty())return;
+        try{
+            boolean ok=controller.openRoyaleChest(active.get().id(),p.getUUID(),block);
+            p.displayClientMessage(Component.literal(ok?"Butin récupéré":"Coffre indisponible ou inventaire plein"),true);
+        }catch(IOException|RuntimeException e){controller.requestRecovery();LOG.log(System.Logger.Level.ERROR,"BR loot failed",e);}
     }
     private void commands(RegisterCommandsEvent event){
         event.getDispatcher().register(Commands.literal("reapxr_pvp_trial").requires(s->s.hasPermission(2))
