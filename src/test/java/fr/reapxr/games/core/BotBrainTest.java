@@ -31,6 +31,19 @@ public final class BotBrainTest {
             f.t++;f.enemies=List.of(new Enemy(ENEMY,FAR,true));ok(b.decide(f.get()).action()==WAIT);
             f.t--;reject(()->b.decide(f.get()));
         }
+        // A nearer target entering the field must not reset reaction time every tick.
+        var locked=brain(Personality.AGGRESSIF,BotDifficulty.NORMAL);var moving=new Frame();
+        moving.enemies=List.of(new Enemy(ENEMY,FAR,true));
+        ok(locked.decide(moving.get()).action()==WAIT);
+        moving.t=12;moving.enemies=List.of(new Enemy(ENEMY,FAR,true),new Enemy(ALLY,NEAR,true));
+        ok(locked.decide(moving.get()).target().orElseThrow().equals(ENEMY));
+        var patrol=brain(Personality.AGGRESSIF,BotDifficulty.NORMAL);var walk=new Frame();
+        walk.sites=List.of(site("one",PATROL,FAR),site("two",PATROL,new Pos(20,0,0)));
+        ok(patrol.decide(walk.get()).site().orElseThrow().equals("one"));
+        walk.t=1;walk.pos=new Pos(19,0,0);
+        ok(patrol.decide(walk.get()).site().orElseThrow().equals("one"));
+        walk.t=2;walk.pos=FAR;
+        ok(patrol.decide(walk.get()).site().orElseThrow().equals("two"));
         Frame f=new Frame();f.allies=List.of(new Ally(ALLY,NEAR,false));f.enemies=List.of(new Enemy(ALLY,NEAR,true));reject(f::get);f.enemies=List.of();f.allies=List.of();
         f.ammo=0;ok(brain(Personality.PRUDENT,BotDifficulty.NORMAL).decide(f.get()).action()==RELOAD);
         f.ammo=30;f.hp=20;f.sites=List.of(site("cover",COVER,FAR));ok(brain(Personality.AGGRESSIF,BotDifficulty.NORMAL).decide(f.get()).site().orElseThrow().equals("cover"));

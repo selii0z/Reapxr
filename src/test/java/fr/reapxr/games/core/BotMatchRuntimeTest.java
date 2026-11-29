@@ -28,6 +28,21 @@ public final class BotMatchRuntimeTest {
         port.actions.clear();int idleBefore=port.idled;a.damage(human,bot,100,false);check(score(a,bot).health()==0);for(int i=0;i<59;i++)step(a,r);check(port.attempted==0);check(port.actions.isEmpty());check(port.idled>=idleBefore+59);step(a,r);check(port.attempted==0);check(score(a,bot).health()==0);
         port.safe=true;port.placed=false;step(a,r);check(port.attempted==1);check(score(a,bot).health()==0);port.placed=true;step(a,r);check(port.lastSpawn.equals(bot));check(score(a,bot).health()==100);check(score(a,bot).protectedUntil()==a.elapsed()+60);check(a.damage(human,bot,100,false).dealt()==0);
         a.abandon(bot);port.actions.clear();step(a,r);check(port.actions.isEmpty());check(score(a,bot).health()==0);check(port.attempted==2);a.abort();int seen=port.observed;r.advance();check(port.observed==seen);
+        // An open arena must not strand a player in spectator mode.
+        var open=new Port(){
+            public boolean allowsExposedRespawn(){return true;}
+            public boolean placeRespawn(UUID session,UUID id,String candidate){check(candidate.equals("bad"));attempted++;return true;}
+        };
+        var dom=new ArenaMatch(ArenaMatch.Rules.standard(ArenaMatch.Variant.TEAM),List.of(
+            new ArenaMatch.Fighter(human,ArenaMatch.Side.BLUE,false),new ArenaMatch.Fighter(bot,ArenaMatch.Side.RED,true)));
+        var dr=new BotMatchRuntime(UUID.randomUUID(),dom,null,BotDifficulty.NORMAL,open,new Random(4));
+        dom.start();dom.damage(bot,human,100,false);
+        for(int i=0;i<99;i++){step(dom,dr);}
+        check(score(dom,human).health()==0&&open.attempted==0);
+        step(dom,dr);
+        check(score(dom,human).health()==100&&open.attempted==1);
+        check(score(dom,human).protectedUntil()==dom.elapsed()+60);
+        check(SafeSpawnSelector.fallback(List.of(new SafeSpawnSelector.Candidate("blocked",50,true,true,true),new SafeSpawnSelector.Candidate("void",90,false,false,false))).isEmpty());
         var roster=new ArrayList<RoyaleMatch.Fighter>();var spawns=new HashMap<UUID,GasZone.Position>();for(int i=1;i<=16;i++){UUID id=new UUID(0,i);roster.add(new RoyaleMatch.Fighter(id,i-1,i!=1));spawns.put(id,new GasZone.Position(i,0));}
         var br=new RoyaleMatch(1,roster,spawns,GasZone.standard(500,16,new Random(2)));var bp=new Port();var rr=new BotMatchRuntime(UUID.randomUUID(),null,br,BotDifficulty.NORMAL,bp,new Random(3));br.start();br.grantPlates(bot,1);
         bp.senses.put(bot,sense(List.of(),List.of(),List.of(),20,40));
