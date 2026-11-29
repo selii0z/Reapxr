@@ -238,7 +238,9 @@ final class DeathmatchTrial {
         revive.then(Commands.literal("self").executes(c->fieldAction(c,(s,p)->controller.royaleRevive(s,p,p))));
         revive.then(Commands.argument("target",net.minecraft.commands.arguments.UuidArgument.uuid()).executes(c->
             fieldAction(c,(s,p)->controller.royaleRevive(s,p,net.minecraft.commands.arguments.UuidArgument.getUuid(c,"target")))));
-        event.getDispatcher().register(Commands.literal("reapxr_br").then(buy).then(contracts).then(offers).then(classes)
+        var buyback=Commands.literal("buyback").then(Commands.argument("target",net.minecraft.commands.arguments.UuidArgument.uuid())
+            .executes(c->stationAction(c,(s,p,b)->controller.royaleBuyback(s,p,b,net.minecraft.commands.arguments.UuidArgument.getUuid(c,"target")))));
+        event.getDispatcher().register(Commands.literal("reapxr_br").then(buy).then(contracts).then(offers).then(classes).then(buyback)
             .then(revive).then(Commands.literal("plate").executes(c->fieldAction(c,(s,p)->controller.royalePlate(s,p)))));
     }
     private void commands(RegisterCommandsEvent event){

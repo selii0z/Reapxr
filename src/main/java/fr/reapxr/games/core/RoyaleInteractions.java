@@ -77,7 +77,7 @@ public final class RoyaleInteractions {
         if(!station(actor,b))return false;var a=fighter(actor);var t=fighter(target);
         if(t==null||t.life()!=RoyaleMatch.Life.ELIMINATED||a.fighter().team()!=t.fighter().team()||a.cash()<Purchase.BUYBACK.price)return false;
         var spawn=port.royaleBuybackSpawn(session,actor,target,b);if(spawn.isEmpty()||!map.bounds().contains(spawn.get()))return false;
-        Block s=spawn.get();if(!match.buyback(actor,target,new GasZone.Position(s.x(),s.z()),true))return false;
+        Block s=spawn.get();if(!match.buyback(actor,target,new GasZone.Position(s.x()+.5,s.z()+.5),true))return false;
         port.royaleReturnFighter(session,target,s,MatchLoadouts.starter(catalog));return true;
     }
     private Chest dropLoot(RoyaleMatch.Drop d){

@@ -186,6 +186,26 @@ public final class RoyaleLifecycleTests {
                 test.assertTrue(controller.hit(UUID.randomUUID(),enemy,dimension,friend,dimension,"tacz:glock_17",200,false,4)>0,"Second knockdown failed");
                 test.assertTrue(controller.hit(UUID.randomUUID(),enemy,dimension,friend,dimension,"tacz:glock_17",100,false,5)==100,"Downed fighter not targetable");
                 test.assertTrue(controller.physicalRoster(second).stream().anyMatch(v->v.fighter().equals(friend)&&v.life()==BotBrain.Life.INACTIVE),"Downed fighter not eliminated");
+                var firstStation=map.stations().stream().min(Comparator.comparingDouble(p->gas.center().distance(new GasZone.Position(p.x()+.5,p.z()+.5)))).orElseThrow();
+                test.assertTrue(player.teleportTo(level,firstStation.x()+.5,firstStation.y(),firstStation.z()-1.5,Set.of(),0,0),"Buyback station teleport");
+                test.assertTrue(!controller.royaleBuyback(second,id,firstStation,friend),"Buyback without funds");
+                test.assertTrue(controller.royaleContract(second,id,firstStation,RoyaleEconomy.ContractType.RECON),"Buyback recon contract");
+                for(int i=0;i<200;i++)controller.tick();
+                test.assertTrue(controller.royaleContractView(second,id).isEmpty(),"Buyback recon not completed");
+                var otherStation=map.stations().stream().filter(p->!p.equals(firstStation)).findFirst().orElseThrow();
+                test.assertTrue(player.teleportTo(level,otherStation.x()+.5,otherStation.y(),otherStation.z()-1.5,Set.of(),0,0),"Second station teleport");
+                test.assertTrue(controller.royaleContract(second,id,otherStation,RoyaleEconomy.ContractType.SUPPLY_RUN),"Buyback supply run");
+                test.assertTrue(player.teleportTo(level,firstStation.x()+.5,firstStation.y(),firstStation.z()-1.5,Set.of(),0,0),"Return station teleport");
+                controller.tick();
+                var cash=controller.hud(id).orElseThrow().view().cash();
+                test.assertTrue(cash==4500,"Buyback contract funding mismatch");
+                test.assertTrue(!controller.royaleBuyback(second,id,firstStation,enemy),"Enemy buyback accepted");
+                test.assertTrue(controller.royaleBuyback(second,id,firstStation,friend),"Allied buyback refused");
+                test.assertTrue(controller.hud(id).orElseThrow().view().cash()==cash-4000,"Buyback debit mismatch");
+                test.assertTrue(allyBot.militaryActive()&&!allyBot.isInvisible(),"Returned ally inactive");
+                test.assertTrue(controller.physicalRoster(second).stream().anyMatch(v->v.fighter().equals(friend)&&v.life()==BotBrain.Life.ALIVE&&v.health()==100&&v.armor()==100),"Buyback life mismatch");
+                test.assertTrue(controller.royaleGas(second).orElseThrow().current().contains(new GasZone.Position(allyBot.getX(),allyBot.getZ())),"Buyback outside gas");
+                test.assertTrue(!controller.royaleBuyback(second,id,firstStation,friend),"Duplicate buyback accepted");
                 controller.recover();
                 test.assertTrue(!snapshots.hasPending(id)&&player.getInventory().getItem(7).is(Items.EMERALD),"Duo recovery failed");
             }catch(IOException|RuntimeException|AssertionError e){

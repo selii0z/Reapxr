@@ -11,7 +11,7 @@ import java.util.function.Supplier;
 /** Arena PvP port for the native trial only (deathmatch and domination). Reuses the existing match controller
  * and its single tick loop. The fixture still supplies the dedicated workspace, entity
  * registration, event guards and trustworthy combat/respawn observations.
- * BR is experimental: human chest loot and ammo purchases; no buyback or offline handoff. */
+ * BR is experimental: human chest loot and ammo purchases; ground buyback; offline handoff remains disabled. */
 public final class MinecraftDeathmatchTrialPort implements MilitaryMatchController.Port {
     public interface Services extends MinecraftPvpTrialSession.Hooks, MinecraftSessionProjection.Controls {
         /** Resolve metadata from a trusted native weapon event, not the client or a guessed gun. */
@@ -26,6 +26,9 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
     private final MinecraftWorldPort world;
     private MinecraftSessionProjection projection;
     private boolean royale;
+    private Map<UUID,Integer> royaleTeams=Map.of();
+    private record Buyback(UUID buyer,UUID target,ArenaDefinition.Block spawn){}
+    private Buyback pendingBuyback;
     private MinecraftRoyaleTrialLoot loot;
     private final SurvivalSnapshotStore snapshots;
     private final ArmoryCatalog catalog;
@@ -56,6 +59,8 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
                 ||!map.variants().contains(plan.settings().variant()))
             throw new IOException("Only compatible arena PvP trial modes are wired");
         id=requested;bounds=map.bounds();royale=plan.settings().variant()==MapRotation.Variant.BR;
+        var teams=new HashMap<UUID,Integer>();for(var f:plan.royale())teams.put(f.id(),f.team());
+        royaleTeams=Map.copyOf(teams);
         session.configure(id,plan,map,binding->new MinecraftTrialBotBinding(level,id,map,plan,controller(),this::entity,binding));
         // Initial BR trial deliberately refuses offline-body creation and resume.
         // The separate native lease adapter is present but its login handoff is not wired.
@@ -81,7 +86,7 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
         if(id==null)return;scope(requested);
         if(loot!=null)loot.cleanup();
         world.cleanup(requested);
-        projection=null;candidates=Map.of();bounds=null;respawns=null;loot=null;royale=false;id=null;
+        projection=null;candidates=Map.of();bounds=null;respawns=null;loot=null;royaleTeams=Map.of();pendingBuyback=null;royale=false;id=null;
     }
     @Override public void cleanupOrphans()throws IOException{world.cleanupOrphans();}
     @Override public Map<UUID,GasZone.Position> royaleSpawns(UUID requested,GamesLobby.Plan plan,ArenaDefinition map)throws IOException{
@@ -145,6 +150,62 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
             var metadata=services.gunForHit(e.get(),gun);
             return metadata!=null&&gun.equals(metadata.id())?metadata:null;
         }catch(IOException ex){return null;}
+    }
+    private boolean buybackSafe(UUID target,LivingEntity avatar,ArenaDefinition.Block spawn)throws IOException{
+        var gas=controller().royaleGas(id).orElse(null);
+        double x=spawn.x()+.5,y=spawn.y(),z=spawn.z()+.5;
+        if(gas==null||gas.closed()||!gas.current().contains(new GasZone.Position(x,z)))return false;
+        var box=avatar.getDimensions(net.minecraft.world.entity.Pose.STANDING).makeBoundingBox(x,y,z);
+        var pos=new net.minecraft.core.BlockPos(spawn.x(),spawn.y(),spawn.z());
+        if(!level.isPositionEntityTicking(pos)||!MinecraftArenaSpawn.safe(level,bounds,avatar,box,x,y,z))return false;
+        for(var member:controller().physicalRoster(id)){
+            if(!member.active()||member.fighter().equals(target))continue;
+            var other=entity(member.fighter(),false).orElse(null);
+            if(other==null)continue;
+            if(other.getBoundingBox().intersects(box.inflate(1)))return false;
+            if(!Objects.equals(royaleTeams.get(target),royaleTeams.get(member.fighter()))&&other.distanceToSqr(x,y,z)<64)return false;
+        }
+        return true;
+    }
+    @Override public Optional<ArenaDefinition.Block> royaleBuybackSpawn(UUID requested,UUID actor,UUID target,ArenaDefinition.Block station)throws IOException{
+        scope(requested);pendingBuyback=null;
+        if(!running()||!royale||target==null||!royaleTeams.containsKey(actor)||!Objects.equals(royaleTeams.get(actor),royaleTeams.get(target))
+                ||!royaleReach(requested,actor,station))return Optional.empty();
+        var member=controller().physicalRoster(id).stream().filter(m->m.fighter().equals(target)&&!m.active()).findFirst().orElse(null);
+        var avatar=entity(target,false).orElse(null);
+        if(member==null||avatar==null)return Optional.empty();
+        if(avatar instanceof ServerPlayer player){
+            if(!player.isSpectator()||!snapshots.read(target).filter(s->id.equals(s.session())).isPresent())return Optional.empty();
+            MinecraftInventoryGuard.requireCleanMenu(player);
+        }else if(!(avatar instanceof MilitaryBotEntity bot)||bot.militaryActive()||!bot.isInvisible())return Optional.empty();
+        var ordered=candidates.values().stream().sorted(Comparator.<ArenaDefinition.Block>comparingDouble(p->Math.hypot(p.x()-station.x(),p.z()-station.z()))
+            .thenComparingInt(ArenaDefinition.Block::x).thenComparingInt(ArenaDefinition.Block::z)).toList();
+        for(var spawn:ordered)if(buybackSafe(target,avatar,spawn)){
+            pendingBuyback=new Buyback(actor,target,spawn);return Optional.of(spawn);
+        }
+        return Optional.empty();
+    }
+    @Override public void royaleReturnFighter(UUID requested,UUID target,ArenaDefinition.Block spawn,MatchLoadouts.Kit starter)throws IOException{
+        scope(requested);var pending=pendingBuyback;pendingBuyback=null;
+        if(!running()||!royale||pending==null||!pending.target().equals(target)||!pending.spawn().equals(spawn)
+                ||!starter.equals(MatchLoadouts.starter(catalog)))throw new IOException("Foreign BR buyback");
+        var avatar=entity(target,false).orElseThrow(()->new IOException("Missing buyback avatar"));
+        var member=controller().physicalRoster(id).stream().filter(m->m.fighter().equals(target)&&m.life()==BotBrain.Life.ALIVE).findFirst().orElseThrow();
+        if(!buybackSafe(target,avatar,spawn))throw new IOException("Buyback spawn became unsafe");
+        double x=spawn.x()+.5,y=spawn.y(),z=spawn.z()+.5;
+        if(avatar instanceof ServerPlayer player){
+            if(!player.isSpectator())throw new IOException("Expected eliminated human");
+            player.setCamera(player);player.setForcedPose(null);services.suspendCombat(player);
+            MinecraftWorldPort.teleport(player,new MinecraftWorldPort.Destination(level,x,y,z,player.getYRot(),player.getXRot()));
+            player.setDeltaMovement(0,0,0);player.fallDistance=0;
+            session.equipLife(id,target,starter);
+            var life=controller().humanLife(id,target,level.dimension().location().toString()).orElseThrow();
+            projection.projectHumanLife(life);
+        }else{
+            if(!session.botBridge(id).placeBot(id,target,new BotBrain.Pos(x,y,z)))throw new IOException("Bot buyback placement refused");
+            session.equipLife(id,target,starter);
+            session.projectBotLife(id,target,new BotMatchRuntime.LifeProjection(member.life(),member.health(),member.maxHealth(),member.armor()));
+        }
     }
     @Override public Optional<ArenaDefinition.Block> royalePlaceDrop(UUID requested,RoyaleMatch.Drop drop)throws IOException{
         scope(requested);if(!running()||loot==null)return Optional.empty();

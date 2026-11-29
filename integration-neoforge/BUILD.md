@@ -119,3 +119,7 @@ Les blocs or des coffres distribuent un butin physique au clic droit ; les blocs
 ### Largages expérimentaux
 
 Les trois types disposent d'un marqueur physique temporaire (bleu classe, orange ravitaillement, violet légendaire) placé dans le gaz sûr, sur une case libre et chargée. Les caisses de butin se récupèrent par clic droit et les classes via `/reapxr_br class preset 1` ou `/reapxr_br class custom 1` à portée de la caisse autorisée. Une classe remplace l'inventaire temporaire, pas la sauvegarde de survie. Achat LOADOUT : 10 000 $. Pas encore de parachute ni d'animation aérienne. Le test natif vérifie directement la pose idempotente et le nettoyage des marqueurs et la livraison de classe ; le parcours achat/claim complet reste à tester séparément des tests moteur.
+
+### Rachat expérimental
+
+`/reapxr_br buyback <UUID>` à portée d'une station demande le rachat d'un allié éliminé pour 4 000 $. La sélection de retour utilise les points du manifeste dans le gaz sûr, vérifie le sol, les collisions, les chunks et une distance minimale de huit blocs des ennemis présents. La transaction remet la vie et l'armure à 100 et le kit de départ ; le sol est provisoire (pas de parachute). Le scénario natif finance un rachat de bot par deux contrats et vérifie les refus, le débit et la réactivation. Le rachat d'un humain réel et le passage aérien restent à valider.
