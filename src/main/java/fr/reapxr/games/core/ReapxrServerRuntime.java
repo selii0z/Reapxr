@@ -15,10 +15,16 @@ public final class ReapxrServerRuntime {
     public ReapxrServerRuntime(MilitaryMatchController controller,ArmoryCatalog catalog,
                                Supplier<GamesLobby.Policy> policy,Predicate<UUID> online,
                                ZombieServerRuntime.Factory factory,Clock clock) {
+        this(controller,catalog,policy,online,factory,clock,controller);
+    }
+    /** A development host may restrict launches further, but still uses the shared controller. */
+    public ReapxrServerRuntime(MilitaryMatchController controller,ArmoryCatalog catalog,
+                               Supplier<GamesLobby.Policy> policy,Predicate<UUID> online,
+                               ZombieServerRuntime.Factory factory,Clock clock,GamesLobby.Launcher launcher) {
         Objects.requireNonNull(controller);Objects.requireNonNull(clock);
         parties=new PartyRegistry();
         zombies=new ZombieServerRuntime(factory,ZombieServerRuntime.shared(controller));
-        var lobby=new GamesLobby(parties,catalog,policy,controller::catalog,online,controller::available,controller);
+        var lobby=new GamesLobby(parties,catalog,policy,controller::catalog,online,controller::available,Objects.requireNonNull(launcher));
         var network=new GamesNetwork(lobby,controller::active,controller);
         var pvp=new MilitaryRuntimeBinding.Lifecycle(){
             public void recoverBoot()throws IOException{controller.recoverBoot();}

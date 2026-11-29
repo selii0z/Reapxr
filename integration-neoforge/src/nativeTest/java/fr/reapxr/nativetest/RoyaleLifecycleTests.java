@@ -299,17 +299,18 @@ public final class RoyaleLifecycleTests {
                 for(int i=0;i<5;i++)runtime.tick();
                 for(var packet:runtime.hud(id,listener))state.accept(packet);
                 test.assertTrue(state.hud().isEmpty()&&state.tactical().isEmpty(),"Menu HUD not cleared");
-                for(var mode:List.of(MapRotation.Variant.DOMINATION,MapRotation.Variant.INDIVIDUAL,MapRotation.Variant.BR)){
+                for(int i=0;i<20;i++)runtime.tick();
+                for(var variantToTest:List.of(MapRotation.Variant.DOMINATION,MapRotation.Variant.INDIVIDUAL,MapRotation.Variant.BR)){
                     state.accept(runtime.receive(id,listener,open).orElseThrow());
                     var d=state.lobby().orElseThrow().draft();
-                    state.accept(runtime.receive(id,listener,GamesWire.encodeRequest(new GamesWire.Configure(d.token(),d.revision(),GamesLobby.Settings.quick(mode)))).orElseThrow());
+                    state.accept(runtime.receive(id,listener,GamesWire.encodeRequest(new GamesWire.Configure(d.token(),d.revision(),GamesLobby.Settings.quick(variantToTest)))).orElseThrow());
                     d=state.lobby().orElseThrow().draft();
                     if(d.settings().teamMatch()){
                         state.accept(runtime.receive(id,listener,GamesWire.encodeRequest(new GamesWire.ChooseSide(d.token(),d.revision(),ArenaMatch.Side.BLUE))).orElseThrow());
                         d=state.lobby().orElseThrow().draft();
                     }
-                    var selected=PvpTrialMaps.definitions().stream().filter(m->m.variants().contains(mode)).findFirst().orElseThrow();
-                    test.assertTrue(state.lobby().orElseThrow().canLaunch(),"Map switch lobby unavailable "+mode);
+                    var selected=PvpTrialMaps.definitions().stream().filter(m->m.variants().contains(variantToTest)).findFirst().orElseThrow();
+                    test.assertTrue(state.lobby().orElseThrow().canLaunch(),"Map switch lobby unavailable "+variantToTest);
                     state.accept(runtime.receive(id,listener,GamesWire.encodeRequest(new GamesWire.Launch(d.token(),d.revision(),selected.id()))).orElseThrow());
                     var switched=state.started().orElseThrow();
                     for(int i=0;i<35;i++)runtime.tick();

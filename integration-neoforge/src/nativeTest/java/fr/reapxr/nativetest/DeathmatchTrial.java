@@ -2,6 +2,9 @@ package fr.reapxr.nativetest;
 
 import fr.reapxr.games.core.*;
 import fr.reapxr.games.neoforge.*;
+import fr.reapxr.games.zombies.*;
+import fr.reapxr.games.zombies.ZombieCombat.Position;
+import net.minecraft.world.level.block.Blocks;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.api.entity.IGunOperator;
 import net.minecraft.commands.Commands;
@@ -40,6 +43,10 @@ final class DeathmatchTrial {
     private boolean booted;
     private boolean ready;
     private MilitaryRuntimeBinding runtime;
+    private ReapxrServerRuntime unified;
+    private ZombieNativeFactory zombieFactory;
+    private static final int ZOMBIE_OFFSET=352;
+    private final ZombieRuntimeHooks zombieHooks=new ZombieRuntimeHooks(s->unified.zombies(),s->unified.parties(),java.time.ZoneOffset.UTC,s->ready&&runtime.ready());
     private final Clock clock=Clock.systemUTC();
     private static final System.Logger LOG=System.getLogger("REAPXR/DeathmatchTrial");
 
@@ -51,6 +58,7 @@ final class DeathmatchTrial {
         bus.addListener(this::stopping);bus.addListener(this::stopped);
         bus.addListener(this::join);
         bus.addListener(EventPriority.HIGH,this::lootClick);
+        zombieHooks.registerCommandsOnly(bus);
     }
     private void start(ServerStartedEvent event){
         try {
@@ -74,27 +82,46 @@ final class DeathmatchTrial {
             port=new MinecraftDeathmatchTrialPort(level,maps,()->controller,snapshots,slots,catalog,new Services(level,maps));
             port.enableAerialTrial();
             controller=new MilitaryMatchController(port,maps,snapshots,store,progress,catalog,dimension,clock,new Random(),60);
-            var equipment=new MinecraftEquipmentGate(controller,port::equipmentSession);
-            var isolation=new ArenaIsolation(dimension);
-            MinecraftInventoryGuard.install(candidate->candidate==server?equipment:null);
             var bus=NeoForge.EVENT_BUS;
-            new ArenaProtectionHooks(candidate->isolation,candidate->equipment,
-                (player,stack)->IGun.getIGunOrNull(stack)!=null).register(bus);
-            bus.register(new CuriosInventoryHooks());
-            var combat=new MinecraftTrialCombatBinding(server,controller,clock);
-            new TaCZNativeHooks(candidate->candidate==server?combat:null).register(bus);
-            var parties=new PartyRegistry();
-            var lobby=new GamesLobby(parties,catalog,
-                ()->new GamesLobby.Policy(Set.of(GameCoordinator.Mode.BATTLE_ROYALE,GameCoordinator.Mode.DOMINATION,GameCoordinator.Mode.MATCH_A_MORT),100,100),
-                controller::catalog,id->server.getPlayerList().getPlayer(id)!=null,
-                ()->ready&&controller.available(),
-                plan->{
+            unified=new ReapxrServerRuntime(controller,catalog,
+                ()->new GamesLobby.Policy(EnumSet.allOf(GameCoordinator.Mode.class),100,100),
+                id->server.getPlayerList().getPlayer(id)!=null,new ZombieServerRuntime.Factory(){
+                    public boolean ready(List<UUID> members,int map){return zombieFactory!=null&&zombieFactory.ready(members,map);}
+                    public ZombieSession create(UUID id,UUID leader,List<UUID> members,int map){return zombieFactory.create(id,leader,members,map);}
+                },clock,plan->{
                     if(!ready)throw new IOException("Trial mode unavailable");
-                    // Preserve trial isolation: menu launches use the same validated plan,
-                    // but do not grant progression from generated test arenas.
                     return controller.launch(new GamesLobby.Plan(plan.settings(),plan.humans(),plan.arena(),plan.royale(),false,plan.mapId()));
                 });
-            runtime=new MilitaryRuntimeBinding(controller,new GamesNetwork(lobby,controller::active,controller));
+            runtime=unified.binding();
+            var zombiePlan=ZombieTrial.prepareArena(level,ZOMBIE_OFFSET);
+            for(var pvp:PvpTrialMaps.definitions())if(pvp.bounds().max().x()>=zombiePlan.bounds().min().x())
+                throw new IOException("Overlapping trial layouts");
+            var zombies=unified.zombies();
+            var authority=new ZombieNativeAuthority(server,controller,zombies,e->zombieFactory.identify(e));
+            var life=new ZombieMinecraftLife(server,zombies,new ZombieMinecraftLife.Authority(){
+                public boolean owns(ServerPlayer p,UUID id){return zombieFactory.owns(p,id);}
+                public void suspendCombat(ServerPlayer p){p.stopUsingItem();var op=IGunOperator.fromLivingEntity(p);op.cancelReload();op.aim(false);}
+            });
+            var damage=new ZombieMinecraftDamage(zombies,authority,life);
+            var profiles=new ZombieProfileLifecycle(store,progress,new ZombieProgress(progress,root.resolve("records")));
+            var shop=new ZombieMinecraftShop(level,ZombieTrial.counter(ZOMBIE_OFFSET),Blocks.EMERALD_BLOCK);
+            zombieFactory=new ZombieNativeFactory(level,zombiePlan,new ZombieRecovery(snapshots),slots,profiles,bus,
+                ()->ready&&runtime.ready(),id->shop.bind(id,p->zombieFactory.owns(p,id)),
+                new ZombieMinecraftCombat.Authority(){
+                    public boolean fighter(ServerPlayer p,UUID id){return zombieFactory.fighter(p,id);}
+                    public void blast(ServerPlayer p,UUID id,Position pos,float amount){damage.blast(p,pos);}
+                },life);
+            var equipment=new MinecraftEquipmentGate(controller,port::equipmentSession,authority);
+            var isolation=new ArenaIsolation(dimension);
+            MinecraftInventoryGuard.install(candidate->candidate==server?equipment:null);
+            new ArenaProtectionHooks(candidate->isolation,candidate->equipment,
+                (player,stack)->IGun.getIGunOrNull(stack)!=null,candidate->candidate==server?damage:null).register(bus);
+            bus.register(new CuriosInventoryHooks());
+            shop.register(bus,zombieHooks);
+            damage.register(bus);
+            var combat=new MinecraftTrialCombatBinding(server,controller,clock);
+            new TaCZNativeHooks(candidate->candidate==server?combat:null,candidate->candidate==server?damage:null).register(bus);
+            ReapxrMod.bindZombieShopServer(zombieHooks);
             runtime.start();
             ReapxrMod.bindMilitaryServer((p,listener,bytes)->p.getServer()==server&&ready
                 ?runtime.receive(p.getUUID(),listener,bytes):Optional.empty());
@@ -338,6 +365,7 @@ final class DeathmatchTrial {
     }
     private void stopping(ServerStoppingEvent event){
         ReapxrMod.bindMilitaryServer((p,l,b)->Optional.empty());
+        ReapxrMod.bindZombieShopServer((p,l,b)->Optional.empty());
         if(runtime!=null)try{runtime.stop();}catch(Exception e){LOG.log(System.Logger.Level.ERROR,"Trial shutdown recovery failed",e);}
         ready=false;booted=false;
         if(workspace!=null)try{workspace.closeWarmup();}catch(IOException e){LOG.log(System.Logger.Level.ERROR,"Trial warmup release failed",e);}

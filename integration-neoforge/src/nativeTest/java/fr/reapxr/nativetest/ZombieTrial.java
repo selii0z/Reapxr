@@ -159,28 +159,34 @@ final class ZombieTrial {
         }
     }
 
-    private static ZombieArenaPlan prepareArena(ServerLevel level) {
-        room(level, 0, 15);
-        room(level, 19, 25);
-        level.setBlockAndUpdate(COUNTER, Blocks.EMERALD_BLOCK.defaultBlockState());
-        var entries = List.of(at(4, 2), at(6, 2), at(8, 2), at(10, 2));
-        var shop = List.of(at(4, 22), at(6, 22), at(8, 22), at(10, 22));
-        var spawns = List.of(at(4, 11), at(8, 12), at(11, 11));
-        var field = new Bounds(new Block(0, FLOOR, 0), new Block(15, FLOOR + 5, 15));
-        var shelter = new Bounds(new Block(0, FLOOR, 19), new Block(15, FLOOR + 5, 25));
+    private static ZombieArenaPlan prepareArena(ServerLevel level) {return prepareArena(level,0);}
+    // The shared trial uses an offset outside all three PvP manifests.
+    static ZombieArenaPlan prepareArena(ServerLevel level,int offset) {
+        if(!level.getServer().isSameThread()||!level.players().isEmpty()
+            ||(!level.dimension().equals(DIMENSION)&&!level.dimension().equals(PvpTrialTerrain.DIMENSION)))
+            throw new IllegalStateException("Unsafe Zombies trial dimension");
+        room(level,offset,0,15);
+        room(level,offset,19,25);
+        level.setBlockAndUpdate(counter(offset), Blocks.EMERALD_BLOCK.defaultBlockState());
+        var entries = List.of(at(offset+4, 2), at(offset+6, 2), at(offset+8, 2), at(offset+10, 2));
+        var shop = List.of(at(offset+4, 22), at(offset+6, 22), at(offset+8, 22), at(offset+10, 22));
+        var spawns = List.of(at(offset+4, 11), at(offset+8, 12), at(offset+11, 11));
+        var field = new Bounds(new Block(offset, FLOOR, 0), new Block(offset+15, FLOOR + 5, 15));
+        var shelter = new Bounds(new Block(offset, FLOOR, 19), new Block(offset+15, FLOOR + 5, 25));
         return new ZombieArenaPlan(new Bounds(field.min(), shelter.max()), field, shelter, entries, shop, spawns);
     }
+    static BlockPos counter(int offset){return COUNTER.offset(offset,0,0);}
 
     private static Block at(int x, int z) { return new Block(x, FLOOR + 1, z); }
 
-    private static void room(ServerLevel level, int minZ, int maxZ) {
+    private static void room(ServerLevel level,int offset, int minZ, int maxZ) {
         for (int x = 0; x <= 15; x++) {
             for (int z = minZ; z <= maxZ; z++) {
-                level.setBlockAndUpdate(new BlockPos(x, FLOOR, z), Blocks.SMOOTH_STONE.defaultBlockState());
-                level.setBlockAndUpdate(new BlockPos(x, FLOOR + 5, z), Blocks.SEA_LANTERN.defaultBlockState());
+                level.setBlockAndUpdate(new BlockPos(x+offset, FLOOR, z), Blocks.SMOOTH_STONE.defaultBlockState());
+                level.setBlockAndUpdate(new BlockPos(x+offset, FLOOR + 5, z), Blocks.SEA_LANTERN.defaultBlockState());
                 for (int y = FLOOR + 1; y < FLOOR + 5; y++) {
                     var wall = x == 0 || x == 15 || z == minZ || z == maxZ;
-                    level.setBlockAndUpdate(new BlockPos(x, y, z), (wall ? Blocks.STONE_BRICKS : Blocks.AIR).defaultBlockState());
+                    level.setBlockAndUpdate(new BlockPos(x+offset, y, z), (wall ? Blocks.STONE_BRICKS : Blocks.AIR).defaultBlockState());
                 }
             }
         }
