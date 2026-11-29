@@ -325,6 +325,35 @@ public final class RoyaleLifecycleTests {
                     test.assertTrue(player.serverLevel()==origin&&player.getInventory().getItem(7).is(Items.EMERALD)&&!snapshots.hasPending(id),"Map switch survival restore");
                     for(var bot:bots)test.assertTrue(level.getEntity(bot)==null,"Map switch residual bot");
                 }
+                // Use both registered physical humans and the new group protocol.
+                var partnerListener=partner.connection;
+                test.assertTrue(runtime.login(partnerId,partnerListener)==ServerMatchLifecycle.LoginDisposition.NORMAL,"Partner group login");
+                var partnerState=new GamesNetwork.ClientState();
+                partnerState.accept(runtime.receive(partnerId,partnerListener,open).orElseThrow());
+                state.accept(runtime.receive(id,listener,GamesWire.encodeRequest(new GamesWire.GroupRequest(GamesWire.GroupAction.OPEN,null))).orElseThrow());
+                var group=state.group().orElseThrow();
+                state.accept(runtime.receive(id,listener,GamesWire.encodeRequest(new GamesWire.GroupRequest(GamesWire.GroupAction.INVITE,partnerId))).orElseThrow());
+                partnerState.accept(runtime.receive(partnerId,partnerListener,GamesWire.encodeRequest(new GamesWire.GroupRequest(GamesWire.GroupAction.OPEN,null))).orElseThrow());
+                test.assertTrue(group.party().equals(partnerState.group().orElseThrow().invitedParty()),"Partner invitation missing");
+                partnerState.accept(runtime.receive(partnerId,partnerListener,GamesWire.encodeRequest(new GamesWire.GroupRequest(GamesWire.GroupAction.ACCEPT,group.party()))).orElseThrow());
+                test.assertTrue(partnerState.group().orElseThrow().members().equals(List.of(id,partnerId)),"Group roster mismatch");
+                state.accept(runtime.receive(id,listener,open).orElseThrow());
+                var duoDraft=state.lobby().orElseThrow().draft();
+                var duoQuick=new GamesLobby.Settings(MapRotation.Variant.BR,GamesLobby.Preset.CUSTOM,60,2,
+                    BotDifficulty.NORMAL,true,null,Set.of(),true,true,true);
+                state.accept(runtime.receive(id,listener,GamesWire.encodeRequest(new GamesWire.Configure(duoDraft.token(),duoDraft.revision(),duoQuick))).orElseThrow());
+                duoDraft=state.lobby().orElseThrow().draft();
+                test.assertTrue(state.lobby().orElseThrow().canLaunch(),"Grouped BR60 not launchable");
+                state.accept(runtime.receive(id,listener,GamesWire.encodeRequest(new GamesWire.Launch(duoDraft.token(),duoDraft.revision(),map.id()))).orElseThrow());
+                for(int i=0;i<35;i++)runtime.tick();
+                for(var packet:runtime.hud(id,listener))state.accept(packet);
+                for(var packet:runtime.hud(partnerId,partnerListener))partnerState.accept(packet);
+                var grouped=state.hud().orElseThrow().view();
+                test.assertTrue(grouped.alive()==60&&grouped.teamsAlive()==30&&grouped.allies().stream().anyMatch(a->a.id().equals(partnerId)),"BR60 duo HUD");
+                test.assertTrue(partnerState.hud().orElseThrow().view().allies().stream().anyMatch(a->a.id().equals(id)),"Partner HUD missing ally");
+                runtime.recover();
+                test.assertTrue(player.serverLevel()==origin&&partner.serverLevel()==partnerOrigin&&!snapshots.hasPending(partnerId)
+                    &&partner.getInventory().getItem(6).is(Items.DIAMOND),"Group recovery failed");
                 runtime.stop();
                 test.assertTrue(!snapshots.hasPending(id),"Menu recovery pending");
             }catch(IOException|RuntimeException|AssertionError e){

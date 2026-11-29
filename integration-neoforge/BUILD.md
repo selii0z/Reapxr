@@ -157,3 +157,7 @@ Le serveur dédié PvP de test compose désormais `ReapxrServerRuntime` avec la 
 ### Groupes partagés
 
 Le protocole militaire passe à la version 14 pour les actions de groupe authentifiées. L'onglet Groupe permet de consulter son escouade, inviter un joueur connecté, accepter/refuser, exclure (chef uniquement) et quitter. Les invitations expirent après 1 200 ticks (60 s à 20 TPS), et un salon solo implicite ne bloque plus l'acceptation. Limite de quatre membres via ce menu, modifications verrouillées pendant une partie ; les anciennes révisions de salon restent invalides. Le registre est commun à Zombies et PvP. Le test du réseau couvre acceptation, refus, expiration, usurpation, exclusion et verrouillage ; le rendu client et le véritable lancement en groupe restent à tester.
+
+### Porte de validation avant packaging jouable
+
+Le workflow ajoute un démarrage et arrêt du vrai serveur dédié unifié après les GameTests. Le script smoke-dedicated.py crée exclusivement un répertoire de test neuf, lie le serveur et RCON à la boucle locale avec un secret éphémère, vérifie le signal de disponibilité et les commandes PvP/Zombies puis l'arrêt avec libération des baux. Ce test n'utilise aucun monde utilisateur et n'émule pas encore de client Minecraft réel. Le scénario natif ajoute un BR60 duo via les invitations du protocole et contrôle les HUD des deux joueurs ainsi que la récupération des deux inventaires. Aucun JAR jouable n'est encore publié : validation du démarrage, packaging explicite et audit de compatibilité restent nécessaires.

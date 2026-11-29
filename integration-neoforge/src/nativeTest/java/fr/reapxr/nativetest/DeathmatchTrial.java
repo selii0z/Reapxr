@@ -366,9 +366,11 @@ final class DeathmatchTrial {
     private void stopping(ServerStoppingEvent event){
         ReapxrMod.bindMilitaryServer((p,l,b)->Optional.empty());
         ReapxrMod.bindZombieShopServer((p,l,b)->Optional.empty());
-        if(runtime!=null)try{runtime.stop();}catch(Exception e){LOG.log(System.Logger.Level.ERROR,"Trial shutdown recovery failed",e);}
+        boolean clean=booted&&ready&&runtime!=null;
+        if(runtime!=null)try{runtime.stop();}catch(Exception e){clean=false;LOG.log(System.Logger.Level.ERROR,"Trial shutdown recovery failed",e);}
         ready=false;booted=false;
-        if(workspace!=null)try{workspace.closeWarmup();}catch(IOException e){LOG.log(System.Logger.Level.ERROR,"Trial warmup release failed",e);}
+        if(workspace!=null)try{workspace.closeWarmup();}catch(IOException e){clean=false;LOG.log(System.Logger.Level.ERROR,"Trial warmup release failed",e);}
+        if(clean)LOG.log(System.Logger.Level.INFO,"REAPXR unified trial shutdown complete");
     }
     private void stopped(ServerStoppedEvent event){
         if(store!=null)try{store.close();}catch(IOException e){LOG.log(System.Logger.Level.ERROR,"Trial store close failed",e);}
