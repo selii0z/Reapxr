@@ -43,6 +43,8 @@ public final class MilitaryMatchController implements GamesLobby.Launcher {
         default Optional<UUID> physicalRoyaleBodyOwner(UUID session,UUID entity)throws IOException{return Optional.empty();}
         /** Project only authenticated, online humans; no vanilla death or kit grant. */
         default void projectHumanLife(HumanLifeProjection life)throws IOException {}
+        /** Server-controlled introduction barrier. No match combat until all arrivals are ready. */
+        default boolean introductionReady(UUID session)throws IOException{return true;}
         default void onStart(UUID session) throws IOException {}
         default void onTick(UUID session, List<ArenaMatch.Score> arena, List<RoyaleMatch.View> royale) throws IOException {}
     }
@@ -256,7 +258,7 @@ public final class MilitaryMatchController implements GamesLobby.Launcher {
                 if(run!=r)return;
             }
             // Avoid equipping offline players; introduction waits for resume or expiry.
-            if(phase==GameCoordinator.Phase.INTRO){if(!r.presence.waiting(r.left)&&--r.intro==0)startRun(r);return;}
+            if(phase==GameCoordinator.Phase.INTRO){if(!r.presence.waiting(r.left)&&port.introductionReady(r.id)&&--r.intro==0)startRun(r);return;}
             if(!r.finished()){
                 if(r.royale!=null)for(UUID p:r.plan.humans())if(r.presence.offline(p)&&!r.left.contains(p))r.offlineAvatars.park(p,r.royale.view(p),port);
                 if(r.arena!=null)spawnReplacements(r);

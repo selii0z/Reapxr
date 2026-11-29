@@ -26,6 +26,13 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
     private final MinecraftWorldPort world;
     private MinecraftSessionProjection projection;
     private boolean royale;
+    private boolean aerialTrialEnabled;
+    private MinecraftRoyaleTrialDescent descent;
+    /** Opt-in only for the dedicated trial or a native test. */
+    public void enableAerialTrial(){
+        if(!level.getServer().isSameThread()||id!=null)throw new IllegalStateException("Cannot change active deployment");
+        aerialTrialEnabled=true;
+    }
     private MinecraftRoyaleBodyPort bodies;
     private MinecraftRoyaleTrialReconnect reconnect;
     private Map<UUID,Integer> royaleTeams=Map.of();
@@ -63,6 +70,7 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
         id=requested;bounds=map.bounds();royale=plan.settings().variant()==MapRotation.Variant.BR;
         var teams=new HashMap<UUID,Integer>();for(var f:plan.royale())teams.put(f.id(),f.team());
         royaleTeams=Map.copyOf(teams);
+        descent=royale&&aerialTrialEnabled?new MinecraftRoyaleTrialDescent(level,map,plan):null;
         session.configure(id,plan,map,binding->new MinecraftTrialBotBinding(level,id,map,plan,controller(),this::entity,binding));
         reconnect=royale?new MinecraftRoyaleTrialReconnect(level,id,map,snapshots):null;
         bodies=royale?new MinecraftRoyaleBodyPort(id,new MinecraftRoyaleBodies(level,bounds,reconnect)):null;
@@ -83,7 +91,7 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
         if(id==null)return;scope(requested);
         if(loot!=null)loot.cleanup();
         world.cleanup(requested);
-        projection=null;candidates=Map.of();bounds=null;respawns=null;loot=null;bodies=null;reconnect=null;royaleTeams=Map.of();pendingBuyback=null;royale=false;id=null;
+        projection=null;candidates=Map.of();bounds=null;respawns=null;loot=null;bodies=null;reconnect=null;descent=null;royaleTeams=Map.of();pendingBuyback=null;royale=false;id=null;
     }
     @Override public void cleanupOrphans()throws IOException{world.cleanupOrphans();}
     @Override public Map<UUID,GasZone.Position> royaleSpawns(UUID requested,GamesLobby.Plan plan,ArenaDefinition map)throws IOException{
@@ -95,6 +103,23 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
     }
     @Override public void equipLife(UUID requested,UUID fighter,MatchLoadouts.Kit kit)throws IOException{
         scope(requested);session.equipLife(requested,fighter,kit);
+    }
+    @Override public boolean introductionReady(UUID requested)throws IOException{
+        scope(requested);
+        if(descent==null)return true;
+        var active=controller().active().orElseThrow();
+        if(active.phase()!=GameCoordinator.Phase.INTRO)throw new IOException("Wrong deployment phase");
+        return descent.advance(fighter->{
+            if(active.players().contains(fighter)){
+                var player=level.getServer().getPlayerList().getPlayer(fighter);
+                if(player==null||!requested.equals(session.physicalSession(player)))throw new IOException("Missing deployment human");
+                return player;
+            }
+            var bot=session.bot(requested,fighter).orElseThrow(()->new IOException("Missing deployment bot"));
+            if(!(bot instanceof MilitaryBotEntity mob)||mob.militaryActive()||mob.isRemoved()||level.getEntity(fighter)!=mob)
+                throw new IOException("Invalid deployment bot");
+            return mob;
+        });
     }
     @Override public void onStart(UUID requested)throws IOException{scope(requested);session.onStart(requested);}
     @Override public void projectHumanLife(HumanLifeProjection life)throws IOException{

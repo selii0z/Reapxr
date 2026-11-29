@@ -127,3 +127,7 @@ Les trois types disposent d'un marqueur physique temporaire (bleu classe, orange
 ### Déconnexion BR expérimentale
 
 Le port capture l'inventaire temporaire et la position du joueur authentifié au logout. Une entité stationnaire sans équipement est créée par bail unique ; les tirs routés sur son UUID affectent l'état du combattant hors ligne. À la reconnexion, l'entité est consommée, les objets temporaires sont restaurés sans nouveau kit et la vie/armure du modèle est conservée. La sauvegarde durable de survie demeure la seule référence de récupération après arrêt. Le test simule la déconnexion par une sortie physique de l'arène et une admission de login, sans couper le vrai canal réseau. Reconnexion avant création du corps, avatars déjà éliminés au logout, tirs natifs réels, bots ciblant les corps et isolation Curios en production restent à valider.
+
+### Déploiement aérien provisoire
+
+Le serveur BR expérimental active une descente dirigée par le serveur de cinq blocs pendant 30 ticks, pour les humains et les bots. Le combat ne démarre qu'après l'arrivée au sol et le compte à rebours. La géométrie est contrôlée avant chaque déplacement, sans changement des permissions de vol ou de la gravité. Le test ajoute l'atterrissage, le blocage des tirs et l'interruption en l'air. Ce n'est pas encore un avion, un parachute visible ni un saut libre ; la carte technique actuelle ne possède que huit blocs de hauteur utile.

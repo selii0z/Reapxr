@@ -70,6 +70,7 @@ final class DeathmatchTrial {
             var catalog=ArmoryCatalog.base();
             var progress=new MilitaryProgressService(store,catalog,rank->100,WeaponProgress::proposedCurve);
             port=new MinecraftDeathmatchTrialPort(level,maps,()->controller,snapshots,slots,catalog,new Services(level,map));
+            if(variant==MapRotation.Variant.BR)port.enableAerialTrial();
             controller=new MilitaryMatchController(port,maps,snapshots,store,progress,catalog,dimension,clock,new Random(),60);
             var equipment=new MinecraftEquipmentGate(controller,port::equipmentSession);
             var isolation=new ArenaIsolation(dimension);

@@ -237,6 +237,24 @@ public final class RoyaleLifecycleTests {
                 for(int i=0;i<temporary.size();i++)test.assertTrue(ItemStack.matches(partner.getInventory().getItem(i),temporary.get(i)),"Temporary inventory changed");
                 controller.recover();
                 test.assertTrue(!snapshots.hasPending(id)&&!snapshots.hasPending(partnerId)&&partner.getInventory().getItem(6).is(Items.DIAMOND),"Two-player survival recovery failed");
+                port.enableAerialTrial();
+                var fourth=controller.launch(plan);
+                var ground=player.getY();
+                controller.tick();
+                test.assertTrue(player.getY()==ground+5&&controller.active().orElseThrow().phase()==GameCoordinator.Phase.INTRO,"Descent did not start");
+                test.assertTrue(!controller.shot(id,dimension,"tacz:glock_17"),"Combat during descent");
+                for(var fighter:roster)if(fighter.bot())
+                    test.assertTrue(level.getEntity(fighter.id()) instanceof MilitaryBotEntity mob&&!mob.militaryActive()&&mob.getY()==ground+5,"Bot descent missing");
+                for(int i=0;i<30;i++)controller.tick();
+                test.assertTrue(Math.abs(player.getY()-ground)<.01&&controller.active().orElseThrow().phase()==GameCoordinator.Phase.INTRO,"Descent landing failed");
+                controller.tick();
+                test.assertTrue(controller.active().orElseThrow().phase()==GameCoordinator.Phase.RUNNING,"Combat not activated after landing");
+                controller.recover();
+                test.assertTrue(!snapshots.hasPending(id)&&player.getInventory().getItem(7).is(Items.EMERALD),"Descent recovery failed");
+                var interrupted=controller.launch(plan);
+                controller.tick();
+                controller.recover();
+                test.assertTrue(player.serverLevel()==origin&&player.position().distanceToSqr(position)<.01&&!snapshots.hasPending(id),"Mid-air recovery failed");
             }catch(IOException|RuntimeException|AssertionError e){
                 if(controller.active().isPresent())try{controller.recover();}catch(IOException|RuntimeException cleanup){e.addSuppressed(cleanup);}
                 throw e;
