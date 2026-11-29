@@ -55,6 +55,39 @@ public final class GamesLobby {
         this.parties=Objects.requireNonNull(parties);this.catalog=Objects.requireNonNull(catalog);this.policy=Objects.requireNonNull(policy);
         this.maps=Objects.requireNonNull(maps);this.online=Objects.requireNonNull(online);this.available=Objects.requireNonNull(available);this.launcher=Objects.requireNonNull(launcher);
     }
+    public record GroupView(UUID party,UUID leader,List<UUID> members,UUID invitedParty,UUID inviter,List<UUID> candidates,boolean busy){
+        public GroupView{Objects.requireNonNull(party);Objects.requireNonNull(leader);members=List.copyOf(members);candidates=List.copyOf(candidates);
+            if(members.isEmpty()||members.size()>100||!members.contains(leader)||new HashSet<>(members).size()!=members.size()
+                ||candidates.size()>100||new HashSet<>(candidates).size()!=candidates.size()||(invitedParty==null)!=(inviter==null))throw new IllegalArgumentException("Invalid group view");}
+    }
+    public GroupView group(UUID sender,GamesWire.GroupAction action,UUID target,long now,Set<UUID> connected){
+        thread();if(!online.test(sender)||!connected.contains(sender))throw new SecurityException("Offline player");
+        var p=parties.of(sender).orElseGet(()->parties.create(sender));
+        if(action!=GamesWire.GroupAction.OPEN&&!available.getAsBoolean())throw new IllegalStateException("Game in progress");
+        switch(action){
+            case OPEN->{}
+            case INVITE->{
+                if(!p.leader().equals(sender)||p.members().size()>=4||target==null||target.equals(sender)
+                    ||!connected.contains(target)||!online.test(target)||!parties.canJoin(target))throw new IllegalStateException("Cannot invite");
+                parties.invite(sender,target,now,1200);
+            }
+            case ACCEPT->{
+                var invite=parties.invitation(sender,now).orElseThrow(()->new IllegalStateException("No invitation"));
+                if(!invite.party().equals(target)||!connected.contains(invite.inviter())||!online.test(invite.inviter()))throw new IllegalStateException("Invitation unavailable");
+                p=parties.accept(sender,target,now,4);
+            }
+            case DECLINE->parties.decline(sender,target,now);
+            case LEAVE->{parties.leave(sender);p=parties.create(sender);}
+            case KICK->{
+                if(!p.leader().equals(sender)||target==null||sender.equals(target)||!p.members().contains(target))throw new SecurityException("Cannot kick");
+                parties.leave(target);p=parties.of(sender).orElseThrow();
+            }
+        }
+        prune();
+        var invite=parties.invitation(sender,now).filter(i->connected.contains(i.inviter())&&online.test(i.inviter())).orElse(null);
+        var candidates=connected.stream().filter(id->!id.equals(sender)&&online.test(id)&&parties.canJoin(id)).sorted().limit(100).toList();
+        return new GroupView(p.id(),p.leader(),p.members(),invite==null?null:invite.party(),invite==null?null:invite.inviter(),candidates,!available.getAsBoolean());
+    }
     private void thread(){if(Thread.currentThread()!=owner)throw new IllegalStateException("Not server thread");}
     private static ArenaMatch.Variant arenaVariant(Variant v){return switch(v){case TEAM->ArenaMatch.Variant.TEAM;case INDIVIDUAL->ArenaMatch.Variant.INDIVIDUAL;case DOMINATION->ArenaMatch.Variant.DOMINATION;case GRANDE_DOMINATION->ArenaMatch.Variant.GRANDE_DOMINATION;default->throw new IllegalArgumentException("Not an arena variant");};}
     public View open(UUID sender){thread();if(!online.test(sender))throw new SecurityException("Offline player");

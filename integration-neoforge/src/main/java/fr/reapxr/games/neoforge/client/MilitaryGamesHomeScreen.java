@@ -67,7 +67,7 @@ public final class MilitaryGamesHomeScreen extends Screen {
             case MULTI -> { }
             case REWARDS -> menu(MilitaryMenus.Section.COSMETICS);
             case PRESTIGE -> menu(MilitaryMenus.Section.RANK);
-            case GROUP -> minecraft.setScreen(new MilitaryLobbyScreen(this,endpoint));
+            case GROUP -> minecraft.setScreen(new MilitaryGroupScreen(this,endpoint));
             case QUESTS -> menu(MilitaryMenus.Section.CHALLENGES);
             case SETTINGS -> {
                 var mode = switch (selected) {

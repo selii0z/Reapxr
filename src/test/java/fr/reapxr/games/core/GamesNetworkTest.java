@@ -13,7 +13,33 @@ public final class GamesNetworkTest {
     static void rejects(Class<? extends Throwable> type,Attempt a)throws Exception{checks++;try{a.run();}catch(Throwable e){if(type.isInstance(e))return;throw new AssertionError(e);}throw new AssertionError("Expected rejection");}
     static Response request(GamesNetwork net,GamesNetwork.Connection c,Request r,long tick)throws Exception{return decodeResponse(net.receive(c,encodeRequest(r),tick).orElseThrow()).message();}
     static void error(Response r,GamesWire.Error e){ok(r instanceof Rejected x&&x.error()==e);}
+    private static void groupFlow()throws Exception{
+        var a=UUID.randomUUID();var b=UUID.randomUUID();var c=UUID.randomUUID();var party=new PartyRegistry();
+        var busy=new AtomicBoolean(false);
+        var lobby=new GamesLobby(party,ArmoryCatalog.base(),()->new GamesLobby.Policy(EnumSet.allOf(GameCoordinator.Mode.class),100,100),
+            List::of,p->true,()->!busy.get(),p->UUID.randomUUID());
+        var net=new GamesNetwork(lobby,Optional::empty);var ca=net.attach(a);var cb=net.attach(b);var cc=net.attach(c);
+        var solo=((Lobby)request(net,cb,new Open(),0)).view().draft();
+        var av=((Group)request(net,ca,new GroupRequest(GroupAction.OPEN,null),0)).view();
+        ok(av.candidates().contains(b)&&av.leader().equals(a));
+        request(net,ca,new GroupRequest(GroupAction.INVITE,b),1);
+        var bv=((Group)request(net,cb,new GroupRequest(GroupAction.OPEN,null),1)).view();
+        ok(av.party().equals(bv.invitedParty())&&a.equals(bv.inviter()));
+        error(request(net,cc,new GroupRequest(GroupAction.ACCEPT,av.party()),1),GamesWire.Error.STALE_OR_BUSY);
+        bv=((Group)request(net,cb,new GroupRequest(GroupAction.ACCEPT,av.party()),2)).view();
+        ok(bv.members().equals(List.of(a,b))&&bv.invitedParty()==null);
+        error(request(net,cb,new Configure(solo.token(),solo.revision(),GamesLobby.Settings.quick(BR)),2),GamesWire.Error.STALE_OR_BUSY);
+        error(request(net,cb,new GroupRequest(GroupAction.KICK,a),2),GamesWire.Error.FORBIDDEN);
+        busy.set(true);error(request(net,cb,new GroupRequest(GroupAction.LEAVE,null),3),GamesWire.Error.STALE_OR_BUSY);busy.set(false);
+        av=((Group)request(net,ca,new GroupRequest(GroupAction.KICK,b),3)).view();ok(av.members().equals(List.of(a)));
+        request(net,ca,new GroupRequest(GroupAction.INVITE,b),4);
+        request(net,cb,new GroupRequest(GroupAction.DECLINE,av.party()),4);
+        error(request(net,cb,new GroupRequest(GroupAction.ACCEPT,av.party()),5),GamesWire.Error.STALE_OR_BUSY);
+        request(net,ca,new GroupRequest(GroupAction.INVITE,b),6);
+        error(request(net,cb,new GroupRequest(GroupAction.ACCEPT,av.party()),1206),GamesWire.Error.STALE_OR_BUSY);
+    }
     public static void main(String[] args)throws Exception{
+        groupFlow();
         UUID a=UUID.randomUUID(),b=UUID.randomUUID(),outsider=UUID.randomUUID(),bot=UUID.randomUUID(),token=UUID.randomUUID();
         var rules=ArenaMatch.Rules.standard(ArenaMatch.Variant.TEAM);
         var custom=new GamesLobby.Settings(TEAM,GamesLobby.Preset.CUSTOM,8,0,BotDifficulty.ELITE,true,rules,Set.of("tacz:m4a1"),false,true,false);

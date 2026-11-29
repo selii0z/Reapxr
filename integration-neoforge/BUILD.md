@@ -153,3 +153,7 @@ Le serveur dédié expérimental prépare les trois cartes générées et utilis
 ### Hôte commun Zombies + PvP (expérimental)
 
 Le serveur dédié PvP de test compose désormais `ReapxrServerRuntime` avec la vraie fabrique Zombies, les mêmes profils, snapshots, registre de groupe et réservation exclusive. La petite carte Zombies est décalée de 352 blocs dans la dimension technique, hors des trois cartes PvP. Les deux modes utilisent un seul tick, une seule admission et un seul routeur TaCZ ; les protections d'inventaire reconnaissent aussi l'autorité Zombies. La commande et le menu Zombies existants sont raccordés. La version native du scénario de changement de mode corrige le conflit de variable Java et attend la fenêtre de débit réseau. Le lancement réel Zombies → PvP sur serveur dédié reste à tester ; les cartes sont toujours générées, pas des cartes finales.
+
+### Groupes partagés
+
+Le protocole militaire passe à la version 14 pour les actions de groupe authentifiées. L'onglet Groupe permet de consulter son escouade, inviter un joueur connecté, accepter/refuser, exclure (chef uniquement) et quitter. Les invitations expirent après 1 200 ticks (60 s à 20 TPS), et un salon solo implicite ne bloque plus l'acceptation. Limite de quatre membres via ce menu, modifications verrouillées pendant une partie ; les anciennes révisions de salon restent invalides. Le registre est commun à Zombies et PvP. Le test du réseau couvre acceptation, refus, expiration, usurpation, exclusion et verrouillage ; le rendu client et le véritable lancement en groupe restent à tester.

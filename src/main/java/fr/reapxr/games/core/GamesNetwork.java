@@ -44,7 +44,7 @@ public final class GamesNetwork {
         if(c.requests>=REQUESTS_PER_WINDOW){if(c.warned)return Optional.empty();c.warned=true;return Optional.of(packet(c,new Rejected(GamesWire.Error.RATE_LIMIT)));}c.requests++;
         Request request;try{request=GamesWire.decodeRequest(payload);}catch(IOException e){return Optional.of(packet(c,new Rejected(GamesWire.Error.MALFORMED)));}
         Response response;
-        try{response=switch(request){case Open ignored->new Lobby(lobby.open(c.sender));case Configure a->new Lobby(lobby.configure(c.sender,a.token(),a.revision(),a.settings()));case ChooseSide a->new Lobby(lobby.chooseSide(c.sender,a.token(),a.revision(),a.side()));case Launch a->new Started(lobby.launch(c.sender,a.token(),a.revision(),a.mapId()));case Ping p->{session(c,p.session(),GameCoordinator.Mode.BATTLE_ROYALE);if(controller==null||!controller.royalePing(p.session(),c.sender,p.kind(),p.location()))yield new Rejected(GamesWire.Error.FORBIDDEN);yield new Tactical(p.session(),controller.royaleTactics(p.session(),c.sender).orElseThrow());}case MenuOpen m->{if(c.menu==null)yield new Rejected(GamesWire.Error.UNAVAILABLE);yield new Menu(c.menu.open(m.section()));}case MenuClick m->{if(c.menu==null)yield new Rejected(GamesWire.Error.UNAVAILABLE);yield new Menu(c.menu.click(m.revision(),m.row()));}case ReportOpen a->{if(c.menu==null)yield new Rejected(GamesWire.Error.UNAVAILABLE);yield new Menu(c.menu.report(a.sequence()));}case ArenaAction a->{if(controller==null)yield new Rejected(GamesWire.Error.UNAVAILABLE);if(c.actionHud.stream().noneMatch(h->h.session().equals(a.session())&&h.view().tick()==a.tick()&&h.view().deaths()==a.deaths()&&h.view().health()>0)||!controller.arenaAction(c.sender,a))yield new Rejected(GamesWire.Error.FORBIDDEN);yield new ActionAccepted();}case EditorRequest a->{if(editor==null)yield new Rejected(GamesWire.Error.UNAVAILABLE);yield new Editor(editor.handle(c.sender,a));}};}
+        try{response=switch(request){case Open ignored->new Lobby(lobby.open(c.sender));case GroupRequest g->new Group(lobby.group(c.sender,g.action(),g.target(),serverTick,Set.copyOf(connections.keySet())));case Configure a->new Lobby(lobby.configure(c.sender,a.token(),a.revision(),a.settings()));case ChooseSide a->new Lobby(lobby.chooseSide(c.sender,a.token(),a.revision(),a.side()));case Launch a->new Started(lobby.launch(c.sender,a.token(),a.revision(),a.mapId()));case Ping p->{session(c,p.session(),GameCoordinator.Mode.BATTLE_ROYALE);if(controller==null||!controller.royalePing(p.session(),c.sender,p.kind(),p.location()))yield new Rejected(GamesWire.Error.FORBIDDEN);yield new Tactical(p.session(),controller.royaleTactics(p.session(),c.sender).orElseThrow());}case MenuOpen m->{if(c.menu==null)yield new Rejected(GamesWire.Error.UNAVAILABLE);yield new Menu(c.menu.open(m.section()));}case MenuClick m->{if(c.menu==null)yield new Rejected(GamesWire.Error.UNAVAILABLE);yield new Menu(c.menu.click(m.revision(),m.row()));}case ReportOpen a->{if(c.menu==null)yield new Rejected(GamesWire.Error.UNAVAILABLE);yield new Menu(c.menu.report(a.sequence()));}case ArenaAction a->{if(controller==null)yield new Rejected(GamesWire.Error.UNAVAILABLE);if(c.actionHud.stream().noneMatch(h->h.session().equals(a.session())&&h.view().tick()==a.tick()&&h.view().deaths()==a.deaths()&&h.view().health()>0)||!controller.arenaAction(c.sender,a))yield new Rejected(GamesWire.Error.FORBIDDEN);yield new ActionAccepted();}case EditorRequest a->{if(editor==null)yield new Rejected(GamesWire.Error.UNAVAILABLE);yield new Editor(editor.handle(c.sender,a));}};}
         catch(SecurityException e){response=new Rejected(GamesWire.Error.FORBIDDEN);}
         catch(IllegalArgumentException e){response=new Rejected(GamesWire.Error.INVALID_SETTINGS);}
         catch(IllegalStateException|NoSuchElementException e){response=new Rejected(GamesWire.Error.STALE_OR_BUSY);}
@@ -91,6 +91,7 @@ public final class GamesNetwork {
     public static final class ClientState {
         private long lastSequence,editorSequence,errorSequence,lobbySequence,menuSequence;
         private GamesLobby.View lobby;
+        private GamesLobby.GroupView group;private long groupSequence;
         private Hud hud;
         private Tactical tactical;
         private MilitaryMenus.Page menu;private ResultReady result;
@@ -103,6 +104,7 @@ public final class GamesNetwork {
             case ClassWindow w->{classWindow=w.session();}
             case Editor a->{editor=a.view();editorSequence=e.sequence();error=null;}
             case Lobby l->{lobby=l.view();lobbySequence=e.sequence();error=null;}
+            case Group g->{group=g.view();groupSequence=e.sequence();lobby=null;error=null;}
             case Started s->{started=s.session();lobby=null;hud=null;tactical=null;error=null;}
             case ActionAccepted ignored->{error=null;}
             case Rejected r->{error=r.error();errorSequence=e.sequence();}
@@ -119,6 +121,8 @@ public final class GamesNetwork {
         public long menuSequence(){return menuSequence;}
         public Optional<ResultReady> takeResult(){var r=result;result=null;return Optional.ofNullable(r);}
         public Optional<MilitaryMenus.Page> menu(){return Optional.ofNullable(menu);}
+        public Optional<GamesLobby.GroupView> group(){return Optional.ofNullable(group);}
+        public long groupSequence(){return groupSequence;}
         public Optional<GamesLobby.View> lobby(){return Optional.ofNullable(lobby);}
         public Optional<Tactical> tactical(){return Optional.ofNullable(tactical);}
         public Optional<Hud> hud(){return Optional.ofNullable(hud);}
