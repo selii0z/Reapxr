@@ -208,6 +208,35 @@ public final class RoyaleLifecycleTests {
                 test.assertTrue(!controller.royaleBuyback(second,id,firstStation,friend),"Duplicate buyback accepted");
                 controller.recover();
                 test.assertTrue(!snapshots.hasPending(id)&&player.getInventory().getItem(7).is(Items.EMERALD),"Duo recovery failed");
+                // Two registered humans; simulate logout by moving the absent human
+                // out of the arena before the next controller tick, then admit login.
+                var partner=InventoryTests.connectedPlayer(test,"ReapxrBRPartner");
+                var partnerOrigin=partner.serverLevel();var partnerPos=partner.position();
+                var partnerId=partner.getUUID();
+                partner.getInventory().clearContent();partner.getInventory().setItem(6,new ItemStack(Items.DIAMOND,3));
+                var team=new ArrayList<RoyaleMatch.Fighter>();
+                team.add(new RoyaleMatch.Fighter(id,0,false));team.add(new RoyaleMatch.Fighter(partnerId,0,false));
+                for(int i=2;i<16;i++)team.add(new RoyaleMatch.Fighter(UUID.randomUUID(),i/2,true));
+                var third=controller.launch(new GamesLobby.Plan(duoSettings,Set.of(id,partnerId),List.of(),team,false,map.id()));
+                controller.tick();controller.tick();
+                var startPos=partner.position();
+                var temporary=new ArrayList<ItemStack>();
+                for(int i=0;i<partner.getInventory().getContainerSize();i++)temporary.add(partner.getInventory().getItem(i).copy());
+                port.captureRoyaleDisconnect(partner);controller.disconnect(partnerId);
+                test.assertTrue(partner.teleportTo(partnerOrigin,partnerPos.x,partnerPos.y,partnerPos.z,Set.of(),0,0),"Simulated logout teleport");
+                controller.tick();
+                var lease=controller.physicalRoster(third).stream().filter(m->m.fighter().equals(partnerId)&&m.kind()==PhysicalMatchFrame.Kind.BODY).findFirst().orElseThrow();
+                test.assertTrue(level.getEntity(lease.entity()) instanceof MilitaryBotEntity body&&MinecraftRoyaleBodies.isBody(body),"Offline body missing");
+                test.assertTrue(port.physicalRoyaleBodyOwner(third,lease.entity()).filter(partnerId::equals).isPresent(),"Body routing proof missing");
+                var attacker=team.get(2).id();
+                test.assertTrue(controller.hitPhysical(UUID.randomUUID(),attacker,dimension,lease.entity(),dimension,true,"tacz:glock_17",125,false,6)==125,"Offline body damage rejected");
+                test.assertTrue(controller.physicalRoster(third).stream().anyMatch(m->m.fighter().equals(partnerId)&&m.health()==75&&m.armor()==0),"Offline damage state mismatch");
+                test.assertTrue(controller.login(partnerId)==ServerMatchLifecycle.LoginDisposition.RESUMED,"Offline handoff rejected");
+                test.assertTrue(level.getEntity(lease.entity())==null&&partner.serverLevel()==level&&partner.position().distanceToSqr(startPos)<.01,"Body handoff not consumed");
+                test.assertTrue(Math.abs(partner.getHealth()-15)<.1,"Resume health mismatch");
+                for(int i=0;i<temporary.size();i++)test.assertTrue(ItemStack.matches(partner.getInventory().getItem(i),temporary.get(i)),"Temporary inventory changed");
+                controller.recover();
+                test.assertTrue(!snapshots.hasPending(id)&&!snapshots.hasPending(partnerId)&&partner.getInventory().getItem(6).is(Items.DIAMOND),"Two-player survival recovery failed");
             }catch(IOException|RuntimeException|AssertionError e){
                 if(controller.active().isPresent())try{controller.recover();}catch(IOException|RuntimeException cleanup){e.addSuppressed(cleanup);}
                 throw e;

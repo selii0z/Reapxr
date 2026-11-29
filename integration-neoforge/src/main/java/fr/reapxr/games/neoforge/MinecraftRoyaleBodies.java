@@ -50,6 +50,6 @@ public final class MinecraftRoyaleBodies implements RoyaleBodyBridge.World<Milit
         if(body.isPresent()&&!valid(l,body.get()))throw new IOException("Invalid resume body");boolean result=binding.resume(l,body,state);if(result&&body.map(MilitaryBotEntity::isRemoved).orElse(true)){handles.remove(l.entity());anchors.remove(l.entity());}return result;
     }
     public void discard(RoyaleBodyBridge.Lease l)throws IOException{
-        var e=handles.get(l.entity());if(e==null){var found=level.getEntity(l.entity());if(found==null)return;if(!(found instanceof MilitaryBotEntity mob))throw new IOException("Foreign entity");e=mob;}if(!tagged(l,e))throw new IOException("Foreign entity");e.militaryActive(false);e.discard();if(!e.isRemoved())throw new IOException("Body removal failed");handles.remove(l.entity());anchors.remove(l.entity());
+        var e=handles.get(l.entity());if(e==null){var found=level.getEntity(l.entity());if(found==null)return;if(!(found instanceof MilitaryBotEntity mob))throw new IOException("Foreign entity");e=mob;}if(!tagged(l,e)||(level.getEntity(l.entity())!=null&&level.getEntity(l.entity())!=e))throw new IOException("Foreign entity");e.militaryActive(false);e.discard();if(!e.isRemoved())throw new IOException("Body removal failed");handles.remove(l.entity());anchors.remove(l.entity());
     }
 }

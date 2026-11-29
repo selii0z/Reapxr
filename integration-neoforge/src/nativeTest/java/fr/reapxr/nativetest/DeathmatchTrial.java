@@ -287,7 +287,10 @@ final class DeathmatchTrial {
         p.connection.disconnect(Component.literal("REAPXR trial: recovery required"));
     }
     private void logout(PlayerEvent.PlayerLoggedOutEvent event){
-        if(ready&&event.getEntity() instanceof ServerPlayer p)controller.disconnect(p.getUUID());
+        if(ready&&event.getEntity() instanceof ServerPlayer p){
+            try{port.captureRoyaleDisconnect(p);controller.disconnect(p.getUUID());}
+            catch(IOException|RuntimeException e){controller.requestRecovery();LOG.log(System.Logger.Level.ERROR,"BR logout capture failed",e);}
+        }
     }
     private void join(EntityJoinLevelEvent event){
         if(event.getLevel().dimension().equals(PvpTrialTerrain.DIMENSION)&&event.loadedFromDisk()

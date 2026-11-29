@@ -11,7 +11,7 @@ import java.util.function.Supplier;
 /** Arena PvP port for the native trial only (deathmatch and domination). Reuses the existing match controller
  * and its single tick loop. The fixture still supplies the dedicated workspace, entity
  * registration, event guards and trustworthy combat/respawn observations.
- * BR is experimental: human chest loot and ammo purchases; ground buyback; offline handoff remains disabled. */
+ * BR is experimental: human chest loot and ammo purchases; ground buyback and experimental offline-body handoff. */
 public final class MinecraftDeathmatchTrialPort implements MilitaryMatchController.Port {
     public interface Services extends MinecraftPvpTrialSession.Hooks, MinecraftSessionProjection.Controls {
         /** Resolve metadata from a trusted native weapon event, not the client or a guessed gun. */
@@ -26,6 +26,8 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
     private final MinecraftWorldPort world;
     private MinecraftSessionProjection projection;
     private boolean royale;
+    private MinecraftRoyaleBodyPort bodies;
+    private MinecraftRoyaleTrialReconnect reconnect;
     private Map<UUID,Integer> royaleTeams=Map.of();
     private record Buyback(UUID buyer,UUID target,ArenaDefinition.Block spawn){}
     private Buyback pendingBuyback;
@@ -62,13 +64,8 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
         var teams=new HashMap<UUID,Integer>();for(var f:plan.royale())teams.put(f.id(),f.team());
         royaleTeams=Map.copyOf(teams);
         session.configure(id,plan,map,binding->new MinecraftTrialBotBinding(level,id,map,plan,controller(),this::entity,binding));
-        // Initial BR trial deliberately refuses offline-body creation and resume.
-        // The separate native lease adapter is present but its login handoff is not wired.
-        MinecraftRoyaleBodyPort bodies=royale?new MinecraftRoyaleBodyPort(id,new MinecraftRoyaleBodies(level,bounds,new MinecraftRoyaleBodies.Binding(){
-            public Optional<BotBrain.Pos> parkedPosition(RoyaleBodyBridge.Lease lease){return Optional.empty();}
-            public MilitaryBotEntity newBody(ServerLevel target)throws IOException{throw new IOException("BR offline body trial unavailable");}
-            public boolean resume(RoyaleBodyBridge.Lease lease,Optional<MilitaryBotEntity> body,RoyaleBodyBridge.Projection state){return false;}
-        })):null;
+        reconnect=royale?new MinecraftRoyaleTrialReconnect(level,id,map,snapshots):null;
+        bodies=royale?new MinecraftRoyaleBodyPort(id,new MinecraftRoyaleBodies(level,bounds,reconnect)):null;
         projection=new MinecraftSessionProjection(id,level,map,plan,controller(),session.botBridge(id),bodies,services);
         var next=new LinkedHashMap<String,ArenaDefinition.Block>();
         for(int i=0;i<map.spawns().size();i++)next.put("spawn_"+i,map.spawns().get(i));
@@ -86,7 +83,7 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
         if(id==null)return;scope(requested);
         if(loot!=null)loot.cleanup();
         world.cleanup(requested);
-        projection=null;candidates=Map.of();bounds=null;respawns=null;loot=null;royaleTeams=Map.of();pendingBuyback=null;royale=false;id=null;
+        projection=null;candidates=Map.of();bounds=null;respawns=null;loot=null;bodies=null;reconnect=null;royaleTeams=Map.of();pendingBuyback=null;royale=false;id=null;
     }
     @Override public void cleanupOrphans()throws IOException{world.cleanupOrphans();}
     @Override public Map<UUID,GasZone.Position> royaleSpawns(UUID requested,GamesLobby.Plan plan,ArenaDefinition map)throws IOException{
@@ -123,11 +120,39 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
             if(!id.equals(equipmentSession(p))||(aliveOnly&&p.isSpectator()))return Optional.empty();
         }else if(member.kind()==PhysicalMatchFrame.Kind.BOT&&e instanceof MilitaryBotEntity){
             if(session.bot(id,fighter).filter(bot->bot==e).isEmpty())return Optional.empty();
+        }else if(member.kind()==PhysicalMatchFrame.Kind.BODY&&MinecraftRoyaleBodies.isBody(e)){
+            if(bodies==null||!physicalRoyaleBodyOwner(id,e.getUUID()).filter(fighter::equals).isPresent())return Optional.empty();
         }else return Optional.empty();
         return Optional.of(e);
     }
     @Override public boolean alive(UUID fighter){
         try{return entity(fighter,true).isPresent();}catch(IOException e){return false;}
+    }
+    /** Capture only the current authenticated online human, before the logout event removes it. */
+    public void captureRoyaleDisconnect(ServerPlayer player)throws IOException{
+        if(!royale||!running()||reconnect==null||!controller().physicalRoster(id).stream()
+                .anyMatch(m->m.fighter().equals(player.getUUID())&&m.kind()==PhysicalMatchFrame.Kind.PLAYER&&m.active()))return;
+        if(!id.equals(equipmentSession(player)))throw new IOException("Logout outside authorized BR session");
+        reconnect.capture(player);
+    }
+    @Override public boolean parkRoyaleBody(UUID requested,UUID player,UUID entity,RoyaleMatch.View view)throws IOException{
+        scope(requested);if(bodies==null)throw new IOException("BR body unavailable");
+        return bodies.parkRoyaleBody(requested,player,entity,view);
+    }
+    @Override public void projectRoyaleBody(UUID requested,UUID player,UUID entity,RoyaleMatch.View view)throws IOException{
+        scope(requested);if(bodies==null)throw new IOException("BR body unavailable");
+        bodies.projectRoyaleBody(requested,player,entity,view);
+    }
+    @Override public boolean resumeRoyaleBody(UUID requested,UUID player,UUID entity,RoyaleMatch.View view)throws IOException{
+        scope(requested);return bodies!=null&&bodies.resumeRoyaleBody(requested,player,entity,view);
+    }
+    @Override public void discardRoyaleBody(UUID requested,UUID player,UUID entity)throws IOException{
+        scope(requested);if(bodies==null)throw new IOException("BR body unavailable");
+        bodies.discardRoyaleBody(requested,player,entity);
+        reconnect.forget(player);
+    }
+    @Override public Optional<UUID> physicalRoyaleBodyOwner(UUID requested,UUID entity)throws IOException{
+        scope(requested);return bodies==null?Optional.empty():projection.physicalRoyaleBodyOwner(requested,entity);
     }
     @Override public boolean targetable(UUID fighter){
         try{return royale?entity(fighter,false).isPresent()&&controller().physicalRoster(id).stream()

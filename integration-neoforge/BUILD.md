@@ -123,3 +123,7 @@ Les trois types disposent d'un marqueur physique temporaire (bleu classe, orange
 ### Rachat expérimental
 
 `/reapxr_br buyback <UUID>` à portée d'une station demande le rachat d'un allié éliminé pour 4 000 $. La sélection de retour utilise les points du manifeste dans le gaz sûr, vérifie le sol, les collisions, les chunks et une distance minimale de huit blocs des ennemis présents. La transaction remet la vie et l'armure à 100 et le kit de départ ; le sol est provisoire (pas de parachute). Le scénario natif finance un rachat de bot par deux contrats et vérifie les refus, le débit et la réactivation. Le rachat d'un humain réel et le passage aérien restent à valider.
+
+### Déconnexion BR expérimentale
+
+Le port capture l'inventaire temporaire et la position du joueur authentifié au logout. Une entité stationnaire sans équipement est créée par bail unique ; les tirs routés sur son UUID affectent l'état du combattant hors ligne. À la reconnexion, l'entité est consommée, les objets temporaires sont restaurés sans nouveau kit et la vie/armure du modèle est conservée. La sauvegarde durable de survie demeure la seule référence de récupération après arrêt. Le test simule la déconnexion par une sortie physique de l'arène et une admission de login, sans couper le vrai canal réseau. Reconnexion avant création du corps, avatars déjà éliminés au logout, tirs natifs réels, bots ciblant les corps et isolation Curios en production restent à valider.
