@@ -34,6 +34,8 @@ final class DeathmatchTrial {
     private MinecraftDeathmatchTrialPort port;
     private ServerLevel level;
     private ArenaDefinition map;
+    private GeneratedPvpWorkspace workspace;
+    private boolean booted;
     private boolean ready;
     private final Clock clock=Clock.systemUTC();
     private static final System.Logger LOG=System.getLogger("REAPXR/DeathmatchTrial");
@@ -53,7 +55,7 @@ final class DeathmatchTrial {
             map=PvpTrialMaps.definitions().stream().filter(m->m.id().equals("trial-deathmatch")).findFirst().orElseThrow();
             server.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false,server);
             var root=server.getWorldPath(LevelResource.ROOT).resolve("reapxr-deathmatch-trial");
-            var workspace=new GeneratedPvpWorkspace(level,map,root.resolve("generated"));
+            workspace=new GeneratedPvpWorkspace(level,map,root.resolve("generated"));
             var dimension=level.dimension().location().toString();
             var maps=new ArenaSessionManager(workspace,dimension,List.of(map));
             var snapshots=new SurvivalSnapshotStore(root.resolve("pending"));
@@ -75,10 +77,11 @@ final class DeathmatchTrial {
             controller.recoverBoot();
             // The dedicated run must validate its actual custom dimension; the
             // GameTest Nether fallback is deliberately inaccessible here.
+            workspace.warm();
             PvpTrialTerrain.prepare(level,map);
             PvpTrialTerrain.verify(level,map);
-            ready=true;
-            LOG.log(System.Logger.Level.INFO,"Deathmatch trial terrain verified; ready for /reapxr_pvp_trial start");
+            booted=true;
+            LOG.log(System.Logger.Level.INFO,"Deathmatch trial terrain verified; awaiting entity chunk readiness");
         }catch(IOException|RuntimeException e){LOG.log(System.Logger.Level.ERROR,"Deathmatch trial boot failed",e);}
     }
     static final class Services implements MinecraftDeathmatchTrialPort.Services {
@@ -147,6 +150,11 @@ final class DeathmatchTrial {
             })));
     }
     private void tick(ServerTickEvent.Post event){
+        if(!booted)return;
+        if(!ready&&workspace.ready()){
+            ready=true;
+            LOG.log(System.Logger.Level.INFO,"Deathmatch trial ready for /reapxr_pvp_trial start");
+        }
         if(!ready||controller.faulty())return;
         try{controller.tick();}catch(Exception e){controller.requestRecovery();LOG.log(System.Logger.Level.ERROR,"Trial tick failed",e);}
     }
@@ -165,7 +173,8 @@ final class DeathmatchTrial {
     }
     private void stopping(ServerStoppingEvent event){
         if(controller!=null)try{controller.recover();}catch(Exception e){LOG.log(System.Logger.Level.ERROR,"Trial shutdown recovery failed",e);}
-        ready=false;
+        ready=false;booted=false;
+        if(workspace!=null)try{workspace.closeWarmup();}catch(IOException e){LOG.log(System.Logger.Level.ERROR,"Trial warmup release failed",e);}
     }
     private void stopped(ServerStoppedEvent event){
         if(store!=null)try{store.close();}catch(IOException e){LOG.log(System.Logger.Level.ERROR,"Trial store close failed",e);}

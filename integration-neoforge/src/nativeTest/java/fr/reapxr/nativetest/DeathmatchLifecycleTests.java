@@ -26,10 +26,23 @@ public final class DeathmatchLifecycleTests {
         // Other tests use shared inventory and gun event guards. Run after their
         // asynchronous scenarios complete; use the isolated disposable Nether.
         test.runAfterDelay(120,()->{
-            try{run(test);}catch(IOException e){throw new UncheckedIOException(e);}
+            var server=test.getLevel().getServer();
+            var level=Objects.requireNonNull(server.getLevel(Level.NETHER));
+            var map=PvpTrialMaps.definitions().stream().filter(m->m.id().equals("trial-deathmatch")).findFirst().orElseThrow();
+            var root=server.getWorldPath(LevelResource.ROOT).resolve("reapxr-native-tests").resolve(UUID.randomUUID().toString());
+            var workspace=GeneratedPvpWorkspace.forGameTest(level,map,root.resolve("generated"));
+            try{workspace.warm();}catch(IOException e){throw new UncheckedIOException(e);}
+            // Real Minecraft ticks allow ticket levels and entity tracking to settle.
+            test.runAfterDelay(40,()->{
+                try{
+                    test.assertTrue(workspace.ready(),"Warmup did not reach entity-ticking status");
+                    run(test,workspace,map,root);
+                }catch(IOException e){throw new UncheckedIOException(e);}
+                finally{try{workspace.closeWarmup();}catch(IOException e){throw new UncheckedIOException(e);}}
+            });
         });
     }
-    private static void run(GameTestHelper test)throws IOException{
+    private static void run(GameTestHelper test,GeneratedPvpWorkspace workspace,ArenaDefinition map,java.nio.file.Path root)throws IOException{
         var server=test.getLevel().getServer();
         var level=Objects.requireNonNull(server.getLevel(Level.NETHER));
         var player=InventoryTests.connectedPlayer(test,"ReapxrPvPDuel");
@@ -40,11 +53,8 @@ public final class DeathmatchLifecycleTests {
         player.getInventory().setItem(7,new ItemStack(Items.EMERALD,13));
         player.getInventory().selected=7;
         var id=player.getUUID();
-        var map=PvpTrialMaps.definitions().stream().filter(m->m.id().equals("trial-deathmatch")).findFirst().orElseThrow();
-        var root=server.getWorldPath(LevelResource.ROOT).resolve("reapxr-native-tests").resolve(id.toString());
         var snapshots=new SurvivalSnapshotStore(root.resolve("pending"));
         var slots=MinecraftModSlotRegistry.forInstalledMods(Set.of(),Map.of());
-        var workspace=GeneratedPvpWorkspace.forGameTest(level,map,root.resolve("generated"));
         var dimension=level.dimension().location().toString();
         var maps=new ArenaSessionManager(workspace,dimension,List.of(map));
         var catalog=ArmoryCatalog.base();

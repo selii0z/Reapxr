@@ -19,6 +19,9 @@ final class GeneratedPvpWorkspace implements ArenaSessionManager.Workspace {
     private UUID active;
     // Reuse the already validated chunk lease adapter; trial server modes are mutually exclusive.
     private final ZombieChunkTickets tickets;
+    private final ZombieChunkTickets warmTickets;
+    private final UUID warmOwner=UUID.randomUUID();
+    private boolean warming;
     private final boolean gameTest;
     GeneratedPvpWorkspace(ServerLevel level,ArenaDefinition map,Path diagnosticPath){
         this(level,map,diagnosticPath,false);
@@ -34,17 +37,38 @@ final class GeneratedPvpWorkspace implements ArenaSessionManager.Workspace {
         this.diagnosticPath=Objects.requireNonNull(diagnosticPath);this.gameTest=gameTest;
         if(!gameTest&&!PvpTrialTerrain.DIMENSION.equals(level.dimension()))throw new IllegalArgumentException("Wrong trial dimension");
         tickets=new ZombieChunkTickets(level);
+        warmTickets=new ZombieChunkTickets(level);
     }
-    @Override public boolean available(ArenaDefinition definition){return map.equals(definition);}
-    @Override public Path prepare(UUID id,ArenaDefinition definition)throws IOException{
-        if(active!=null||!available(definition))throw new IOException("Trial terrain unavailable");
-        active=Objects.requireNonNull(id);
+    private java.util.Set<ZombieArenaPlan.Chunk> chunks(){
         var chunks=new HashSet<ZombieArenaPlan.Chunk>();
         var min=map.bounds().min();var max=map.bounds().max();
         for(int x=Math.floorDiv(min.x(),16);x<=Math.floorDiv(max.x(),16);x++)
             for(int z=Math.floorDiv(min.z(),16);z<=Math.floorDiv(max.z(),16);z++)
                 chunks.add(new ZombieArenaPlan.Chunk(x,z));
-        if(!tickets.acquire(id,chunks))throw new IOException("PvP chunk lease unavailable");
+        return java.util.Set.copyOf(chunks);
+    }
+    /** Keep the test dimension warm before entity deployment. FULL terrain alone does
+     * not establish entity-ticking visibility in the same server tick. */
+    void warm()throws IOException{
+        if(warming||active!=null)throw new IOException("Trial warmup already reserved");
+        warming=true;
+        if(!warmTickets.acquire(warmOwner,chunks()))throw new IOException("PvP warmup unavailable");
+    }
+    boolean ready(){
+        return warming&&level.getServer().isSameThread()&&map.spawns().stream().allMatch(p->
+            level.isPositionEntityTicking(PvpTrialTerrain.pos(p)));
+    }
+    void closeWarmup()throws IOException{
+        if(!warming)return;
+        if(active!=null)throw new IOException("Trial still reserved");
+        if(warmTickets.blocked())warmTickets.release(warmOwner);
+        warming=false;
+    }
+    @Override public boolean available(ArenaDefinition definition){return map.equals(definition)&&ready();}
+    @Override public Path prepare(UUID id,ArenaDefinition definition)throws IOException{
+        if(active!=null||!available(definition))throw new IOException("Trial terrain unavailable or entity chunks not ready");
+        active=Objects.requireNonNull(id);
+        if(!tickets.acquire(id,chunks()))throw new IOException("PvP chunk lease unavailable");
         if(gameTest)PvpTrialTerrain.prepareGameTest(level,map);else PvpTrialTerrain.prepare(level,map);
         return diagnosticPath.resolve(id.toString()); // identity only; no native world is mounted from this path
     }
