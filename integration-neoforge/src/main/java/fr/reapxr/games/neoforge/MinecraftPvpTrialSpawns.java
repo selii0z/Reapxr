@@ -55,6 +55,14 @@ public final class MinecraftPvpTrialSpawns {
         var p=slot(id);if(plan.humans().contains(id))throw new IOException("Not a bot fighter");
         return new BotBrain.Pos(p.x()+.5,p.y(),p.z()+.5);
     }
+    /** Complete server-authored bot roster for deployment before match activation. */
+    public Map<UUID,BotBrain.Pos> bots()throws IOException {
+        requireMounted();
+        var result=new LinkedHashMap<UUID,BotBrain.Pos>();
+        slots.forEach((id,p)->{if(!plan.humans().contains(id))
+            result.put(id,new BotBrain.Pos(p.x()+.5,p.y(),p.z()+.5));});
+        return Map.copyOf(result);
+    }
     /** The same assigned coordinates feed the BR model and physical spawn adapters. */
     public Map<UUID,GasZone.Position> royale()throws IOException {
         requireMounted();

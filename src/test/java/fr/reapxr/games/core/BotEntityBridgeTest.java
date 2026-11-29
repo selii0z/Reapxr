@@ -47,8 +47,23 @@ public final class BotEntityBridgeTest {
         w.present.add(b.entity(S,X).orElseThrow());int n=w.deactivations;b.freeze(S);check(w.deactivations==n+3);
         b.cleanup(S);check(w.present.isEmpty());
     }
+    static void initialDeployment()throws Exception{
+        var w=new World();var b=new BotEntityBridge<>(w);b.prepare(S,plan());
+        var second=new Pos(2,0,0);
+        try{b.spawnInitial(S,Map.of(B,P,H,second));throw new AssertionError("human positions accepted");}
+        catch(IllegalArgumentException ex){check(w.present.isEmpty());}
+        try{b.spawnInitial(S,Map.of(B,P,A,P));throw new AssertionError("duplicate positions accepted");}
+        catch(IllegalArgumentException ex){check(w.present.isEmpty());}
+        b.spawnInitial(S,Map.of(B,P,A,second));check(w.present.size()==2);
+        check(b.observeBot(S,B,1).isEmpty());rejects(()->b.spawnInitial(S,Map.of(B,P,A,second)));
+        b.start(S);b.freeze(S);check(w.deactivations==2);b.cleanup(S);check(w.present.isEmpty());
+        b.prepare(S,plan());w.badIdentity=true;
+        rejects(()->b.spawnInitial(S,Map.of(B,P,A,second)));
+        check(w.present.size()==1);rejects(()->b.spawnInitial(S,Map.of(B,P,A,second)));
+        b.cleanup(S);check(w.present.isEmpty());
+    }
     public static void main(String[] args)throws Exception{
-        verifiedStartAndTargetLife();
+        initialDeployment();verifiedStartAndTargetLife();
         var w=new World();var b=new BotEntityBridge<>(w);b.prepare(S,plan());rejects(()->b.spawn(S,H,P));rejects(()->b.spawn(X,B,P));b.spawn(S,B,P);rejects(()->b.spawn(S,B,P));rejects(()->b.start(S));b.spawn(S,A,P);check(w.present.size()==2);check(b.observeBot(S,B,1).isEmpty());b.start(S);check(b.observeBot(S,B,1).isEmpty());var alive=new BotMatchRuntime.LifeProjection(Life.ALIVE,100,100,0);b.projectBotLife(S,B,alive);b.projectBotLife(S,A,alive);check(w.projections==2);b.projectBotLife(S,B,alive);check(w.projections==2);check(b.observeBot(S,B,1).isPresent());b.executeBot(S,action(1,Action.FIRE,H,3));check(w.shots==1);b.executeBot(S,action(1,Action.FIRE,H,3));check(w.shots==1);check(b.observeBot(S,B,1).isEmpty());rejects(()->b.start(S));
         long tick=1;for(var target:List.of(A,B,X)){b.observeBot(S,B,++tick);b.executeBot(S,action(tick,Action.FIRE,target,3));check(w.shots==1);}
         for(double error:new double[]{Double.NaN,0,15,Double.POSITIVE_INFINITY}){b.observeBot(S,B,++tick);b.executeBot(S,action(tick,Action.FIRE,H,error));check(w.shots==1);}

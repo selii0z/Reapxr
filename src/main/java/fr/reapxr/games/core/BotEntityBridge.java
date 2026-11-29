@@ -53,6 +53,19 @@ public final class BotEntityBridge<E> implements BotMatchRuntime.Port {
         // Track the handle before verification so an invalid spawn still gets a cleanup attempt.
         entities.put(id,entity);if(!world.valid(entity,s,id))throw new IOException("Bot identity or world mismatch");
     }
+    /** Deploy the complete initial bot roster before any kit is installed. Positions are
+     * server-authored and must exactly match the bots, never the human roster.
+     * On partial failure retain registered handles for the ordinary recovery path. */
+    public void spawnInitial(UUID s,Map<UUID,BotBrain.Pos> positions)throws IOException{
+        require(s);
+        if(started||!entities.isEmpty())throw new IllegalStateException("Initial deployment already attempted");
+        var copy=Map.copyOf(positions);
+        var expected=new HashSet<UUID>();
+        for(var member:roster.values())if(member.bot)expected.add(member.id);
+        if(!copy.keySet().equals(expected)||new HashSet<>(copy.values()).size()!=copy.size())
+            throw new IllegalArgumentException("Invalid initial bot positions");
+        for(UUID id:expected.stream().sorted().toList())spawn(s,id,copy.get(id));
+    }
     /** Create an unarmed, inactive replacement in the same team. A successful call
      * registers the entity before the controller installs its kit and projects life.
      * World.create must roll back a failed creation before throwing without a handle. */

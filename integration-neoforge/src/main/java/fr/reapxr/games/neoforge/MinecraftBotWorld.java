@@ -71,6 +71,13 @@ public final class MinecraftBotWorld implements BotEntityBridge.World<Pathfinder
         e.moveTo(dest.x(),dest.y(),dest.z(),e.getYRot(),e.getXRot());return e.distanceToSqr(dest.x(),dest.y(),dest.z())<.01;
     }
     @Override public void stop(PathfinderMob e){e.getNavigation().stop();}
+    @Override public void deactivate(PathfinderMob e)throws IOException{
+        if(!(e instanceof MilitaryBotEntity bot)||e.level()!=level)throw new IOException("Foreign bot deactivation");
+        bot.militaryActive(false);
+        e.getNavigation().stop();
+        e.setDeltaMovement(0,0,0);
+        TaCZBotWeapons.suspend(bot);
+    }
     @Override public void fire(PathfinderMob e,UUID target,double error)throws IOException{if(canFight(e)&&visibleEnemy(e,target)&&level.getEntity(target) instanceof LivingEntity t)TaCZBotWeapons.fire((MilitaryBotEntity)e,t,error);}
     @Override public void reload(PathfinderMob e)throws IOException{if(canFight(e))TaCZBotWeapons.reload((MilitaryBotEntity)e);}
     @Override public boolean interact(PathfinderMob e,String site)throws IOException{return canFight(e)&&binding.interact(e,site);}
