@@ -35,6 +35,6 @@ public final class MinecraftTrialCombatBinding implements TaCZNativeHooks.Bindin
     @Override public void fail(Exception failure){
         LOG.log(System.Logger.Level.ERROR,"PvP trial combat failed; recovery required",failure);
         if(server.isSameThread())controller.requestRecovery();
-        else server.tell(controller::requestRecovery);
+        else server.execute(controller::requestRecovery);
     }
 }
