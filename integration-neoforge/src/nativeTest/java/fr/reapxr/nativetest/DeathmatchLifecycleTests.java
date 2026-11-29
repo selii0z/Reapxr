@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicReference;
 @GameTestHolder("reapxr_native_tests")
 @PrefixGameTestTemplate(false)
 public final class DeathmatchLifecycleTests {
-    @GameTest(template="empty",timeoutTicks=300)
+    @GameTest(template="empty",timeoutTicks=500)
     public static void deathmatchLifecycle(GameTestHelper test){
         // Other tests use shared inventory and gun event guards. Run after their
         // asynchronous scenarios complete; use the isolated disposable Nether.
@@ -33,13 +33,18 @@ public final class DeathmatchLifecycleTests {
             var workspace=GeneratedPvpWorkspace.forGameTest(level,map,root.resolve("generated"));
             try{workspace.warm();}catch(IOException e){throw new UncheckedIOException(e);}
             // Real Minecraft ticks allow ticket levels and entity tracking to settle.
-            test.runAfterDelay(40,()->{
-                try{
-                    test.assertTrue(workspace.ready(),"Warmup did not reach entity-ticking status");
-                    run(test,workspace,map,root);
-                }catch(IOException e){throw new UncheckedIOException(e);}
-                finally{try{workspace.closeWarmup();}catch(IOException e){throw new UncheckedIOException(e);}}
-            });
+            waitForChunks(test,workspace,map,root,20);
+        });
+    }
+    private static void waitForChunks(GameTestHelper test,GeneratedPvpWorkspace workspace,ArenaDefinition map,
+                                      java.nio.file.Path root,int attempts){
+        test.runAfterDelay(10,()->{
+            if(!workspace.ready()&&attempts>1){waitForChunks(test,workspace,map,root,attempts-1);return;}
+            try{
+                if(!workspace.ready())throw new IOException("Warmup incomplete: "+workspace.readiness());
+                run(test,workspace,map,root);
+            }catch(IOException e){throw new UncheckedIOException(e);}
+            finally{try{workspace.closeWarmup();}catch(IOException e){throw new UncheckedIOException(e);}}
         });
     }
     private static void run(GameTestHelper test,GeneratedPvpWorkspace workspace,ArenaDefinition map,java.nio.file.Path root)throws IOException{

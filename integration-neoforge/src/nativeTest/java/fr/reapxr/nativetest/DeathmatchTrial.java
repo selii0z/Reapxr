@@ -160,7 +160,7 @@ final class DeathmatchTrial {
     }
     private void login(PlayerEvent.PlayerLoggedInEvent event){
         if(!(event.getEntity() instanceof ServerPlayer p))return;
-        try{if(ready&&controller.login(p.getUUID())!=ServerMatchLifecycle.LoginDisposition.BLOCKED)return;}
+        try{if(booted&&controller.login(p.getUUID())!=ServerMatchLifecycle.LoginDisposition.BLOCKED)return;}
         catch(Exception e){LOG.log(System.Logger.Level.ERROR,"Trial login recovery failed",e);}
         p.connection.disconnect(Component.literal("REAPXR trial: recovery required"));
     }

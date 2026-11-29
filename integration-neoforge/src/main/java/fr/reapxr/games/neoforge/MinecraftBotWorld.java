@@ -44,7 +44,16 @@ public final class MinecraftBotWorld implements BotEntityBridge.World<Pathfinder
         catch(IOException|RuntimeException ex){bot.discard();throw ex;}
         return bot;
     }
-    @Override public boolean valid(PathfinderMob e,UUID session,UUID id){return e.level()==level&&!e.isRemoved()&&id.equals(e.getUUID())&&e.getTags().contains(TAG)&&e.getTags().contains(tag(session))&&level.getEntity(id)==e;}
+    @Override public boolean valid(PathfinderMob e,UUID session,UUID id){
+        boolean valid=e.level()==level&&!e.isRemoved()&&id.equals(e.getUUID())&&e.getTags().contains(TAG)
+                &&e.getTags().contains(tag(session))&&level.getEntity(id)==e;
+        if(!valid)System.getLogger(MinecraftBotWorld.class.getName()).log(System.Logger.Level.WARNING,
+            "Bot identity verification failed: sameLevel="+(e.level()==level)+", removed="+e.isRemoved()
+            +", uuid="+id.equals(e.getUUID())+", tags="+e.getTags().contains(TAG)+"/"+e.getTags().contains(tag(session))
+            +", registered="+(level.getEntity(id)==e)+", loaded="+level.hasChunkAt(e.blockPosition())
+            +", ticking="+level.isPositionEntityTicking(e.blockPosition()));
+        return valid;
+    }
     private void requireOwned(PathfinderMob e,UUID session,UUID id)throws IOException{
         var registered=level.getEntity(id);
         if(!(e instanceof MilitaryBotEntity)||!id.equals(e.getUUID())||!e.getTags().contains(TAG)

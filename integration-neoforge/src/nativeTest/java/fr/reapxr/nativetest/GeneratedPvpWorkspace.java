@@ -1,7 +1,7 @@
 package fr.reapxr.nativetest;
 
 import fr.reapxr.games.core.*;
-import fr.reapxr.games.neoforge.ZombieChunkTickets;
+
 import fr.reapxr.games.zombies.ZombieArenaPlan;
 import java.util.HashSet;
 import net.minecraft.server.level.ServerLevel;
@@ -18,8 +18,8 @@ final class GeneratedPvpWorkspace implements ArenaSessionManager.Workspace {
     private final Path diagnosticPath;
     private UUID active;
     // Reuse the already validated chunk lease adapter; trial server modes are mutually exclusive.
-    private final ZombieChunkTickets tickets;
-    private final ZombieChunkTickets warmTickets;
+    private final PvpChunkTickets tickets;
+    private final PvpChunkTickets warmTickets;
     private final UUID warmOwner=UUID.randomUUID();
     private boolean warming;
     private final boolean gameTest;
@@ -36,8 +36,8 @@ final class GeneratedPvpWorkspace implements ArenaSessionManager.Workspace {
         this.level=Objects.requireNonNull(level);this.map=Objects.requireNonNull(map);
         this.diagnosticPath=Objects.requireNonNull(diagnosticPath);this.gameTest=gameTest;
         if(!gameTest&&!PvpTrialTerrain.DIMENSION.equals(level.dimension()))throw new IllegalArgumentException("Wrong trial dimension");
-        tickets=new ZombieChunkTickets(level);
-        warmTickets=new ZombieChunkTickets(level);
+        tickets=new PvpChunkTickets(level);
+        warmTickets=new PvpChunkTickets(level);
     }
     private java.util.Set<ZombieArenaPlan.Chunk> chunks(){
         var chunks=new HashSet<ZombieArenaPlan.Chunk>();
@@ -58,6 +58,11 @@ final class GeneratedPvpWorkspace implements ArenaSessionManager.Workspace {
         return warming&&level.getServer().isSameThread()&&map.spawns().stream().allMatch(p->
             level.isPositionEntityTicking(PvpTrialTerrain.pos(p)));
     }
+    String readiness(){
+        long loaded=map.spawns().stream().filter(p->level.hasChunkAt(PvpTrialTerrain.pos(p))).count();
+        long ticking=map.spawns().stream().filter(p->level.isPositionEntityTicking(PvpTrialTerrain.pos(p))).count();
+        return "loaded="+loaded+"/"+map.spawns().size()+", entity-ticking="+ticking;
+    }
     void closeWarmup()throws IOException{
         if(!warming)return;
         if(active!=null)throw new IOException("Trial still reserved");
@@ -77,7 +82,7 @@ final class GeneratedPvpWorkspace implements ArenaSessionManager.Workspace {
         if(!active.equals(id))throw new IOException("Foreign generated lease");
         // Offline participants retain snapshots, online participants must have left.
         if(!level.players().isEmpty())throw new IOException("Trial still occupied");
-        tickets.release(id);
+        if(tickets.blocked())tickets.release(id);
         active=null;
     }
     @Override public void cleanupOrphans()throws IOException{
