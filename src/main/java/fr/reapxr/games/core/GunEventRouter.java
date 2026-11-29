@@ -12,6 +12,8 @@ public final class GunEventRouter {
     public interface Port {
         boolean running();
         boolean alive(UUID actor);
+        /** Downed BR fighters may be targets, but never shooters. */
+        default boolean targetable(UUID victim){return alive(victim);}
         Gun gunForHit(UUID actor,String gun);
         boolean defending(UUID actor,UUID victim);
         void notices(List<Notice> notices);
@@ -41,7 +43,7 @@ public final class GunEventRouter {
      * No trust in client-supplied weapon metadata, position, damage or headshot flags. */
     public int hit(UUID projectile,UUID actor,String actorWorld,UUID victim,String victimWorld,String gun,int amount,boolean headshot,long serverTick,LocalDate date)throws IOException{
         thread();Objects.requireNonNull(projectile);if(serverTick<tick)throw new IllegalArgumentException("Tick moved backward");if(serverTick!=tick){projectileTargets.clear();tick=serverTick;}
-        if(actor==null||victim==null||actor.equals(victim)||!valid(actor,actorWorld)||!valid(victim,victimWorld)||!known(gun)||amount<=0)return 0;
+        if(actor==null||victim==null||actor.equals(victim)||!valid(actor,actorWorld)||!roster.contains(victim)||!world.equals(victimWorld)||!port.targetable(victim)||!known(gun)||amount<=0)return 0;
         Gun meta=port.gunForHit(actor,gun);if(meta==null||!gun.equals(meta.id()))return 0;
         if(!projectileTargets.computeIfAbsent(projectile,x->new HashSet<>()).add(victim))return 0;
         if(arena!=null){var h=arena.hit(actor,victim,amount,port.defending(actor,victim),Cause.GUN,meta,headshot,date);port.notices(h.notices());if(h.hit().killed()&&!h.hit().friendly()&&port.running())port.enemyGunElimination(actor,gun);return h.hit().dealt();}

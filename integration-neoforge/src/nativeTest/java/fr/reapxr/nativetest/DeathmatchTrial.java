@@ -187,6 +187,18 @@ final class DeathmatchTrial {
         }catch(IOException|RuntimeException e){context.getSource().sendFailure(Component.literal("Action BR indisponible : "+e.getMessage()));}
         return 0;
     }
+    @FunctionalInterface private interface FieldAction{boolean run(UUID session,UUID player)throws IOException;}
+    private int fieldAction(com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> context,
+                            FieldAction action)throws com.mojang.brigadier.exceptions.CommandSyntaxException{
+        var player=context.getSource().getPlayerOrException();
+        try{
+            if(!ready||variant!=MapRotation.Variant.BR||player.serverLevel()!=level)return 0;
+            var active=controller.active().orElseThrow();
+            boolean ok=action.run(active.id(),player.getUUID());
+            player.displayClientMessage(Component.literal(ok?"Action commencée":"Action indisponible"),true);
+            return ok?1:0;
+        }catch(IOException|RuntimeException e){LOG.log(System.Logger.Level.ERROR,"BR action failed",e);return 0;}
+    }
     private void registerRoyaleCommands(RegisterCommandsEvent event){
         var buy=Commands.literal("buy");
         for(var item:TRIAL_PURCHASES.stream().sorted().toList())
@@ -222,7 +234,12 @@ final class DeathmatchTrial {
                     return 0;
                 })));
         }
-        event.getDispatcher().register(Commands.literal("reapxr_br").then(buy).then(contracts).then(offers).then(classes));
+        var revive=Commands.literal("revive");
+        revive.then(Commands.literal("self").executes(c->fieldAction(c,(s,p)->controller.royaleRevive(s,p,p))));
+        revive.then(Commands.argument("target",net.minecraft.commands.arguments.UuidArgument.uuid()).executes(c->
+            fieldAction(c,(s,p)->controller.royaleRevive(s,p,net.minecraft.commands.arguments.UuidArgument.getUuid(c,"target")))));
+        event.getDispatcher().register(Commands.literal("reapxr_br").then(buy).then(contracts).then(offers).then(classes)
+            .then(revive).then(Commands.literal("plate").executes(c->fieldAction(c,(s,p)->controller.royalePlate(s,p)))));
     }
     private void commands(RegisterCommandsEvent event){
         registerRoyaleCommands(event);

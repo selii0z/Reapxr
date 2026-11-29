@@ -124,6 +124,21 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
     @Override public boolean alive(UUID fighter){
         try{return entity(fighter,true).isPresent();}catch(IOException e){return false;}
     }
+    @Override public boolean targetable(UUID fighter){
+        try{return royale?entity(fighter,false).isPresent()&&controller().physicalRoster(id).stream()
+            .anyMatch(m->m.fighter().equals(fighter)&&m.active()):alive(fighter);}
+        catch(IOException e){return false;}
+    }
+    @Override public boolean verifyRoyaleRevive(UUID requested,UUID helper,UUID target)throws IOException{
+        scope(requested);if(!running()||!royale)return false;
+        var a=entity(helper,false).orElse(null);var b=entity(target,false).orElse(null);
+        if(a==null||b==null||a.distanceToSqr(b)>9)return false;
+        var roster=controller().physicalRoster(requested);
+        var av=roster.stream().filter(m->m.fighter().equals(helper)).findFirst().orElse(null);
+        var bv=roster.stream().filter(m->m.fighter().equals(target)).findFirst().orElse(null);
+        if(av==null||bv==null||bv.life()!=BotBrain.Life.DOWNED)return false;
+        return helper.equals(target)?av.life()==BotBrain.Life.DOWNED:av.life()==BotBrain.Life.ALIVE&&a.hasLineOfSight(b);
+    }
     @Override public MilitaryCombatEvents.Gun gunForHit(UUID fighter,String gun){
         try {
             var e=entity(fighter,true);if(e.isEmpty()||gun==null)return null;

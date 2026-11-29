@@ -80,8 +80,13 @@ public final class RoyaleMatch {
         boolean human=states.values().stream().anyMatch(s->!s.f.bot&&(active(s)||(s.life==Life.ELIMINATED&&remaining.contains(s.f.team))));
         if(remaining.size()<=1||!human){status=Status.FINISHED;OptionalInt win=remaining.size()==1?OptionalInt.of(remaining.iterator().next()):OptionalInt.empty();if(win.isPresent())placements.put(win.getAsInt(),1);result=new Result(win,placements,!human&&remaining.size()>1);revives.clear();}
     }
-    public boolean startPlate(UUID id){running();State s=get(id);if(!alive(s)||s.reserve==0||s.armor==150||s.plateAt>=0)return false;s.plateAt=tick+PLATE_TICKS;return true;}
-    public boolean beginRevive(UUID helper,UUID target){running();State a=get(helper),b=get(target);boolean self=a==b;if(b.life!=Life.DOWNED||a.f.team!=b.f.team||(self?!b.self:!alive(a))||a.pos.distance(b.pos)>3||revives.containsKey(target)||revives.values().stream().anyMatch(r->r.helper.equals(helper)))return false;revives.put(target,new Revive(helper,target,tick+REVIVE_TICKS));return true;}
+    Map<UUID,UUID> activeRevives(){
+        var out=new HashMap<UUID,UUID>();for(var r:revives.values())out.put(r.helper,r.target);return Map.copyOf(out);
+    }
+    void cancelRevive(UUID helper){revives.values().removeIf(r->r.helper.equals(helper));}
+    boolean actionBusy(UUID id){return get(id).plateAt>=0||revives.values().stream().anyMatch(r->r.helper.equals(id));}
+    public boolean startPlate(UUID id){running();State s=get(id);if(!alive(s)||s.reserve==0||s.armor==150||actionBusy(id))return false;s.plateAt=tick+PLATE_TICKS;return true;}
+    public boolean beginRevive(UUID helper,UUID target){running();State a=get(helper),b=get(target);boolean self=a==b;if(b.life!=Life.DOWNED||a.f.team!=b.f.team||(self?!b.self:!alive(a))||a.pos.distance(b.pos)>3||a.plateAt>=0||revives.containsKey(target)||revives.values().stream().anyMatch(r->r.helper.equals(helper)))return false;revives.put(target,new Revive(helper,target,tick+REVIVE_TICKS));return true;}
     public Set<UUID> spectatorTargets(UUID id){State s=get(id);if(s.life!=Life.ELIMINATED)return Set.of();Set<UUID> out=new HashSet<>();for(State a:states.values())if(a.f.team==s.f.team&&active(a))out.add(a.f.id);return Set.copyOf(out);}
     public void leave(UUID id){running();State s=get(id);if(s.life==Life.LEFT)return;s.leftAt=tick;cancelActions(s);s.life=Life.LEFT;s.hp=s.armor=0;settle();}
     public void credit(UUID id,int cash){running();State s=get(id);if(!alive(s)||cash<0)throw new IllegalArgumentException("Credit");s.cash=(int)Math.min(MAX_CASH,(long)s.cash+cash);}

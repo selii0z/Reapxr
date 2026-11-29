@@ -29,6 +29,7 @@ public final class MilitaryMatchController implements GamesLobby.Launcher {
         default void projectileVisuals(UUID session,List<ArenaProjectiles.Flight> flights)throws IOException{}
         /** Presentation only; adapter verifies session, dimension and current recipients. */
         default void arenaCues(UUID session,List<SpatialCombatCues.Cue> cues)throws IOException {}
+        default boolean verifyRoyaleRevive(UUID session,UUID helper,UUID target)throws IOException{return false;}
         default boolean verifyRoyalePing(UUID session,UUID actor,RoyaleTactics.Kind kind,ArenaDefinition.Block location)throws IOException{return false;}
         default HudMatchViews.Ammo hudAmmo(UUID fighter){return null;}
         /** Trusted, synchronous adapter: only reserve ammo, never drop items. Default disabled. */
@@ -194,6 +195,11 @@ public final class MilitaryMatchController implements GamesLobby.Launcher {
         var roster=new HashSet<UUID>();fighters.forEach(f->roster.add(f.id()));r.offlineAvatars=new OfflineAvatars(r.id,r.plan.humans(),roster);r.guns=new GunEventRouter(roster,dimension,new GunEventRouter.Port(){
             public boolean running(){return MilitaryMatchController.this.running();}
             public boolean alive(UUID p){return !r.left.contains(p)&&port.alive(p)&&(r.arena!=null?r.arena.scores().stream().anyMatch(s->s.fighter().id().equals(p)&&s.present()&&s.health()>0):r.royale.view(p).life()==RoyaleMatch.Life.ALIVE);}
+            public boolean targetable(UUID p){
+                if(r.arena!=null)return alive(p);
+                if(r.left.contains(p)||!port.targetable(p))return false;
+                var life=r.royale.view(p).life();return life==RoyaleMatch.Life.ALIVE||life==RoyaleMatch.Life.DOWNED;
+            }
             public Gun gunForHit(UUID p,String gun){return allowedGun(r,p,gun)?port.gunForHit(p,gun):null;}
             public boolean defending(UUID a,UUID b){return port.defending(a,b);}
             public void notices(List<Notice> n){emitNotices(n);}
@@ -258,7 +264,11 @@ public final class MilitaryMatchController implements GamesLobby.Launcher {
                 if(r.arena!=null){var positions=new HashMap<>(f.positions());positions.keySet().removeIf(p->r.presence.offline(p)||!r.arena.contains(p));
                     f=new Frame(f.occupancy().stream().map(ids->{var copy=new HashSet<>(ids);copy.removeIf(p->r.presence.offline(p)||!r.arena.contains(p));return Set.copyOf(copy);}).toList(),positions);}
                 r.hudPositions=f.positions();
-                if(r.arena!=null)emitNotices(r.ab.tick(f.occupancy(),date()));else{for(var v:r.royale.scores()){var pos=f.positions().get(v.fighter().id());if(pos!=null&&(!r.presence.offline(v.fighter().id())||r.offlineAvatars.body(v.fighter().id())))r.royale.move(v.fighter().id(),pos);}emitNotices(r.rb.tick(date()));if(!r.finished())r.interactions.tick(date());}
+                if(r.arena!=null)emitNotices(r.ab.tick(f.occupancy(),date()));else{for(var v:r.royale.scores()){var pos=f.positions().get(v.fighter().id());if(pos!=null&&(!r.presence.offline(v.fighter().id())||r.offlineAvatars.body(v.fighter().id())))r.royale.move(v.fighter().id(),pos);}for(var revive:r.royale.activeRevives().entrySet()){
+                    if(r.plan.humans().contains(revive.getKey())&&!port.verifyRoyaleRevive(r.id,revive.getKey(),revive.getValue()))
+                        r.royale.cancelRevive(revive.getKey());
+                }
+                emitNotices(r.rb.tick(date()));if(!r.finished())r.interactions.tick(date());}
                 if(!r.finished()&&r.projectiles!=null){
                     var impacts=r.projectiles.tick(r.id,r.elapsed(),(a,b)->port.projectileTrace(r.id,a,b),token->r.effects.pendingCommand(token).isPresent());
                     for(var impact:impacts){if(r.finished())break;resolveArenaCommand(r.id,impact.command().token(),port.projectileTargets(r.id,impact),ArenaProjectiles.block(impact.position()));}
@@ -403,6 +413,17 @@ public final class MilitaryMatchController implements GamesLobby.Launcher {
     private boolean royaleAction(UUID session,UUID actor,RoyaleAction action)throws IOException{
         Run r=royaleRun(session);if(r==null||r.presence.offline(actor)||r.left.contains(actor))return false;
         try{return action.apply(r);}catch(IOException|RuntimeException e){faulty=true;throw e;}
+    }
+    public boolean royalePlate(UUID session,UUID actor)throws IOException{
+        return royaleAction(session,actor,r->r.plan.humans().contains(actor)&&port.alive(actor)&&r.royale.startPlate(actor));
+    }
+    public boolean royaleRevive(UUID session,UUID helper,UUID target)throws IOException{
+        return royaleAction(session,helper,r->r.plan.humans().contains(helper)&&target!=null&&!r.presence.offline(target)
+            &&r.royale.scores().stream().anyMatch(v->v.fighter().id().equals(target))
+            &&port.verifyRoyaleRevive(session,helper,target)&&r.royale.beginRevive(helper,target));
+    }
+    public boolean royaleBusy(UUID session,UUID actor){
+        Run r=royaleRun(session);return r!=null&&r.royale.actionBusy(actor);
     }
     public Set<ArenaDefinition.Block> royaleChests(UUID session){Run r=royaleRun(session);return r==null?Set.of():r.interactions.chestLocations();}
     public List<RoyaleInteractions.VisibleDrop> royaleDrops(UUID session,UUID actor){Run r=royaleRun(session);return r==null?List.of():r.interactions.visibleDrops(actor);}

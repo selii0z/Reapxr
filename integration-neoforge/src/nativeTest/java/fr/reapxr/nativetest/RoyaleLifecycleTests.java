@@ -156,6 +156,38 @@ public final class RoyaleLifecycleTests {
                 test.assertTrue(player.getInventory().selected==7&&player.getInventory().getItem(7).is(Items.EMERALD)&&player.getInventory().getItem(7).getCount()==9&&!snapshots.hasPending(id),"BR survival inventory");
                 for(var fighter:roster)if(fighter.bot())test.assertTrue(level.getEntity(fighter.id())==null,"Residual BR bot");
                 for(var p:physicalDrops)test.assertTrue(level.getBlockState(new net.minecraft.core.BlockPos(p.x(),p.y(),p.z())).isAir(),"Residual BR drop");
+                // Second round: squads, a downed ally, interrupted revive, then a completed revive.
+                var duo=new ArrayList<RoyaleMatch.Fighter>();
+                duo.add(new RoyaleMatch.Fighter(id,0,false));
+                for(int i=1;i<16;i++)duo.add(new RoyaleMatch.Fighter(UUID.randomUUID(),i/2,true));
+                var duoSettings=new GamesLobby.Settings(MapRotation.Variant.BR,GamesLobby.Preset.CUSTOM,16,2,
+                    BotDifficulty.NORMAL,true,null,Set.of(),false,false,false);
+                var second=controller.launch(new GamesLobby.Plan(duoSettings,Set.of(id),List.of(),duo,false,map.id()));
+                controller.tick();controller.tick();
+                var gas=controller.royaleGas(second).orElseThrow().current();
+                var safe=map.spawns().stream().min(Comparator.comparingDouble(p->gas.center().distance(new GasZone.Position(p.x()+.5,p.z()+.5)))).orElseThrow();
+                var friend=duo.get(1).id();var enemy=duo.get(2).id();
+                var allyBot=(MilitaryBotEntity)level.getEntity(friend);
+                var enemyBot=(MilitaryBotEntity)level.getEntity(enemy);
+                test.assertTrue(player.teleportTo(level,safe.x()+.5,safe.y(),safe.z()+.5,Set.of(),0,0),"Duo safe teleport");
+                allyBot.moveTo(safe.x()+1.5,safe.y(),safe.z()+.5,0,0);
+                enemyBot.moveTo(safe.x()+5.5,safe.y(),safe.z()+.5,0,0);
+                controller.tick();
+                test.assertTrue(controller.hit(UUID.randomUUID(),enemy,dimension,friend,dimension,"tacz:glock_17",200,false,3)==200,"Duo knockdown");
+                test.assertTrue(controller.physicalRoster(second).stream().anyMatch(v->v.fighter().equals(friend)&&v.life()==BotBrain.Life.DOWNED),"Ally not downed");
+                test.assertTrue(!controller.royaleRevive(second,id,enemy),"Enemy revive accepted");
+                test.assertTrue(controller.royaleRevive(second,id,friend),"Ally revive refused");
+                allyBot.moveTo(safe.x()+5.5,safe.y(),safe.z()+.5,0,0);controller.tick();
+                test.assertTrue(!controller.royaleBusy(second,id),"Out of reach revive not canceled");
+                allyBot.moveTo(safe.x()+1.5,safe.y(),safe.z()+.5,0,0);controller.tick();
+                test.assertTrue(controller.royaleRevive(second,id,friend),"Revive retry refused");
+                for(int i=0;i<100;i++)controller.tick();
+                test.assertTrue(controller.physicalRoster(second).stream().anyMatch(v->v.fighter().equals(friend)&&v.life()==BotBrain.Life.ALIVE),"Ally revive not completed");
+                test.assertTrue(controller.hit(UUID.randomUUID(),enemy,dimension,friend,dimension,"tacz:glock_17",200,false,4)>0,"Second knockdown failed");
+                test.assertTrue(controller.hit(UUID.randomUUID(),enemy,dimension,friend,dimension,"tacz:glock_17",100,false,5)==100,"Downed fighter not targetable");
+                test.assertTrue(controller.physicalRoster(second).stream().anyMatch(v->v.fighter().equals(friend)&&v.life()==BotBrain.Life.INACTIVE),"Downed fighter not eliminated");
+                controller.recover();
+                test.assertTrue(!snapshots.hasPending(id)&&player.getInventory().getItem(7).is(Items.EMERALD),"Duo recovery failed");
             }catch(IOException|RuntimeException|AssertionError e){
                 if(controller.active().isPresent())try{controller.recover();}catch(IOException|RuntimeException cleanup){e.addSuppressed(cleanup);}
                 throw e;

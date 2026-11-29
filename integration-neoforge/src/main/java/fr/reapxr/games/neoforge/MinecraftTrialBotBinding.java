@@ -54,7 +54,11 @@ final class MinecraftTrialBotBinding implements MinecraftBotWorld.Binding {
         var x=roster.get(a);var y=roster.get(b);
         return x!=null&&y!=null&&!a.equals(b)&&(x.team()<0||x.team()!=y.team());
     }
-    @Override public boolean enemy(UUID actor,UUID target){return canFight(actor)&&opponents(actor,target)&&alive(target);}
+    @Override public boolean enemy(UUID actor,UUID target){
+        if(!canFight(actor)||!opponents(actor,target))return false;
+        try{return entities.entity(target,false).isPresent()&&controller.physicalRoster(session).stream()
+            .anyMatch(m->m.fighter().equals(target)&&m.active());}catch(IOException e){return false;}
+    }
     @Override public boolean smokeObscures(BotBrain.Pos from,BotBrain.Pos to){
         return !phase(GameCoordinator.Phase.RUNNING)||controller.smokeObscures(session,from,to);
     }
@@ -67,11 +71,13 @@ final class MinecraftTrialBotBinding implements MinecraftBotWorld.Binding {
         var here=pos(actor);
         for(UUID id:roster.keySet().stream().sorted().toList()){
             if(id.equals(actor.getUUID()))continue;
-            var target=entities.entity(id,true).orElse(null);
+            var target=entities.entity(id,false).orElse(null);
+            var life=controller.physicalRoster(session).stream().filter(m->m.fighter().equals(id)&&m.active()).findFirst().orElse(null);
+            if(life==null)continue;
             if(target==null||target.isInvisible()||actor.distanceToSqr(target)>90*90
                     ||!actor.hasLineOfSight(target)||smokeObscures(eye(actor),eye(target)))continue;
             if(opponents(actor.getUUID(),id))enemies.add(new BotBrain.Enemy(id,pos(target),true));
-            else allies.add(new BotBrain.Ally(id,pos(target),false));
+            else allies.add(new BotBrain.Ally(id,pos(target),life.life()==BotBrain.Life.DOWNED));
         }
         // Rotate a bounded patrol shortlist. Exclude the current position so that a bot
         // does not endlessly select the same nearest waypoint.
@@ -112,7 +118,7 @@ final class MinecraftTrialBotBinding implements MinecraftBotWorld.Binding {
             sites.add(new BotBrain.Site("patrol_"+index,BotBrain.SiteKind.PATROL,dest,true));
         }
         // Actual ammunition and busy state are filled by MinecraftBotWorld.observe.
-        return Optional.of(new BotMatchRuntime.Senses(here,0,0,false,false,enemies,allies,sites));
+        return Optional.of(new BotMatchRuntime.Senses(here,0,0,controller.royaleBusy(session,actor.getUUID()),false,enemies,allies,sites));
     }
     @Override public boolean interact(PathfinderMob actor,String site){return false;} // deathmatch has no physical shop
 }
