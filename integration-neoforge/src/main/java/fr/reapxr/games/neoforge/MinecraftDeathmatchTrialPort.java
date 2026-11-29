@@ -296,13 +296,19 @@ public final class MinecraftDeathmatchTrialPort implements MilitaryMatchControll
         return new SafeSpawnSelector.Candidate(a.id(),Math.min(a.nearestEnemyDistance(),b.nearestEnemyDistance()),
                 a.enemyLineOfSight()||b.enemyLineOfSight(),a.safeGeometry()&&b.safeGeometry(),a.occupied()||b.occupied());
     }
+    @Override public boolean allowsExposedRespawn(){return true;}
     @Override public boolean placeRespawn(UUID requested,UUID fighter,String candidate)throws IOException{
         scope(requested);var spawn=candidates.get(candidate);
         if(!running()||royale||spawn==null)return false;
         var c=services.candidate(requested,fighter,candidate,spawn);
         if(c==null||!candidate.equals(c.id()))return false;
         c=merge(c,respawns.candidate(fighter,candidate,spawn));
-        if(!c.safeGeometry()||c.occupied()||c.enemyLineOfSight()||c.nearestEnemyDistance()<8)return false;
+        if(!c.safeGeometry()||c.occupied()||c.nearestEnemyDistance()<2)return false;
+        if(c.enemyLineOfSight()||c.nearestEnemyDistance()<8){
+            // Revalidate the fallback against every current candidate, not client coordinates.
+            var fresh=spawnCandidates(requested,fighter);
+            if(fresh.stream().anyMatch(v->v.safeGeometry()&&!v.occupied()&&!v.enemyLineOfSight()&&v.nearestEnemyDistance()>=8))return false;
+        }
         var member=controller().physicalRoster(requested).stream().filter(m->m.fighter().equals(fighter)).findFirst().orElse(null);
         if(member==null||member.active())return false;
         if(member.kind()==PhysicalMatchFrame.Kind.PLAYER)return projection.placeHumanRespawn(requested,fighter,spawn);

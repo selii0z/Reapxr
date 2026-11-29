@@ -82,7 +82,11 @@ public final class MinecraftBotWorld implements BotEntityBridge.World<Pathfinder
     @Override public boolean visibleEnemy(PathfinderMob e,UUID id){return level.getEntity(id) instanceof LivingEntity t&&t.isAlive()&&(!(t instanceof MilitaryBotEntity bot)||!bot.isInvisible())&&inside(t.blockPosition())&&binding.enemy(e.getUUID(),id)&&e.distanceToSqr(t)<=90*90&&e.hasLineOfSight(t)&&!binding.smokeObscures(new BotBrain.Pos(e.getX(),e.getEyeY(),e.getZ()),new BotBrain.Pos(t.getX(),t.getEyeY(),t.getZ()));}
     @Override public boolean navigate(PathfinderMob e,BotBrain.Pos dest){
         var p=BlockPos.containing(dest.x(),dest.y(),dest.z());if(!inside(p)||!inside(p.above()))return false;
-        var path=e.getNavigation().createPath(p,0);if(path==null||!path.canReach())return false;
+        var nav=e.getNavigation();
+        var existing=nav.getPath();
+        if(existing!=null&&!nav.isDone()&&existing.getTarget().equals(p))return true;
+        if(e.distanceToSqr(dest.x(),dest.y(),dest.z())<2.25){nav.stop();return true;}
+        var path=nav.createPath(p,0);if(path==null||!path.canReach())return false;
         for(int i=0;i<path.getNodeCount();i++){var n=path.getNode(i);var b=new BlockPos(n.x,n.y,n.z);if(!inside(b)||!inside(b.above()))return false;}
         return e.getNavigation().moveTo(path,1.0);
     }

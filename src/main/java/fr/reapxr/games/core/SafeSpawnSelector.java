@@ -8,6 +8,12 @@ public final class SafeSpawnSelector {
     public record Candidate(String id,double nearestEnemyDistance,boolean enemyLineOfSight,boolean safeGeometry,boolean occupied){
         public Candidate{if(id==null||id.isBlank()||!Double.isFinite(nearestEnemyDistance)||nearestEnemyDistance<0)throw new IllegalArgumentException();}
     }
+    /** Trial arenas can be fully visible. Never relax geometry or occupancy; prefer
+     * the farthest clear spawn when cover is impossible, with normal respawn protection. */
+    public static Optional<Candidate> fallback(Collection<Candidate> candidates){
+        return candidates.stream().filter(c->c.safeGeometry()&&!c.occupied()&&c.nearestEnemyDistance()>=2)
+            .max(Comparator.comparingDouble(Candidate::nearestEnemyDistance).thenComparing(Candidate::id));
+    }
     public static Optional<Candidate> select(Collection<Candidate> candidates,double minimumDistance,RandomGenerator rng){
         if(!Double.isFinite(minimumDistance)||minimumDistance<0)throw new IllegalArgumentException();
         var safe=candidates.stream().filter(c->c.safeGeometry()&&!c.occupied()&&!c.enemyLineOfSight()&&c.nearestEnemyDistance()>=minimumDistance).toList();

@@ -181,3 +181,7 @@ Le run 46305170675 a compilé et assemblé le JAR, puis installé NeoForge 21.1.
 ### Alpha 2 — Installation hébergée sans argument Java
 
 Le journal du premier essai utilisateur montre que le serveur AllTheMons s'arrête sur le garde d'activation explicite, avant le démarrage du monde. Le candidat alpha2 active automatiquement l'hôte dédié quand le JAR expérimental est installé, sans `-Dreapxr.experimental=true`. Le marqueur de packaging reste obligatoire, le client ne lance pas d'hôte intégré, et les mixins d'inventaire ainsi que la récupération durable restent inchangés. Le test du JAR installé démarre désormais sans cet argument JVM et vérifie l'identité alpha2. Remplacer l'ancien JAR côté client et serveur, ne pas cumuler les deux. Toujours tester sur une copie de monde sauvegardée ; compatibilité complète AllTheMons non démontrée.
+
+### Alpha 3 — premiers retours AllTheMons
+
+Filtre des entités dans la seule dimension REAPXR (créatures étrangères refusées, combattants et projectiles autorisés), repli de respawn après 40 ticks si aucun point hors vue n'existe, conservation des contrôles de collision et occupation, verrouillage de cible et de destination de patrouille, réutilisation des chemins actifs, hitmarker sans fond et libellés lisibles. Ces corrections sont candidates : les quatre problèmes constatés en jeu devront être retestés sur AllTheMons.

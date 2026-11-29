@@ -360,8 +360,19 @@ public final class DeathmatchTrial {
         }
     }
     private void join(EntityJoinLevelEvent event){
-        if(event.getLevel().dimension().equals(PvpTrialTerrain.DIMENSION)&&event.loadedFromDisk()
-                &&!(event.getEntity() instanceof ServerPlayer))event.setCanceled(true);
+        if(!event.getLevel().dimension().equals(PvpTrialTerrain.DIMENSION)||event.getEntity() instanceof ServerPlayer)return;
+        var entity=event.getEntity();
+        // This dimension is exclusively owned by REAPXR, not a survival biome.
+        // Allow only our temporary combatants and projectiles fired by those combatants.
+        if(!event.loadedFromDisk()){
+            if(entity instanceof MilitaryBotEntity && (entity.getTags().contains("reapxr.military_bot")||MinecraftRoyaleBodies.isBody(entity)))return;
+            if(entity instanceof net.minecraft.world.entity.monster.Zombie && entity.getTags().contains("reapxr.zombie"))return;
+            if(entity instanceof Projectile projectile){
+                var owner=projectile.getOwner();
+                if(owner!=null&&owner.level()==event.getLevel()&&(owner instanceof ServerPlayer||owner instanceof MilitaryBotEntity))return;
+            }
+        }
+        event.setCanceled(true);
     }
     private void stopping(ServerStoppingEvent event){
         ReapxrMod.bindMilitaryServer((p,l,b)->Optional.empty());

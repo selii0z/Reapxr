@@ -43,10 +43,40 @@ public final class MilitaryHudRenderer {
         if(v.mode()==GameCoordinator.Mode.BATTLE_ROYALE)panel(g,v,Element.CASH,95,18,List.of("$ "+v.cash()));
         var team=v.allies().stream().limit(5).map(a->name(a.id(),a.bot())+" · "+(a.downed()?"À terre":a.health()==0?"Éliminé":a.health()+" PV"+(br?" / "+a.armor()+" A":""))).toList();if(!team.isEmpty())panel(g,v,Element.TEAM,144,8+team.size()*11,team);
         var feed=v.feed().stream().filter(f->v.tick()>=f.tick()&&v.tick()-f.tick()<=100).map(f->name(f.attacker(),false)+" > "+name(f.victim(),false)+(f.gun()==null?"":" · "+f.gun().substring(f.gun().lastIndexOf(':')+1))+(f.headshot()?" [T]":"")).toList();if(!feed.isEmpty())panel(g,v,Element.FEED,178,8+feed.size()*11,feed);
-        if(now<noticeUntil&&!notices.isEmpty())panel(g,v,Element.NOTICES,145,8+Math.min(3,notices.size())*11,notices.stream().limit(3).map(n->n.key()+(n.xp()>0?" +"+n.xp()+" XP":"")).toList());
-        if(now<hitUntil)panel(g,v,Element.HITMARKER,14,14,List.of("×"));
+        if(now<noticeUntil&&!notices.isEmpty()){
+            var labels=notices.stream().map(MilitaryHudRenderer::noticeLabel).distinct().limit(3).toList();
+            panel(g,v,Element.NOTICES,145,8+labels.size()*11,labels);
+        }
+        if(now<hitUntil){
+            var marker=place(g,v,Element.HITMARKER,14,14);
+            if(marker!=null&&marker.visible()){
+                int cx=g.guiWidth()/2,cy=g.guiHeight()/2;
+                int color=((int)(marker.alpha()*255)<<24)|0xFFFFFF;
+                for(int i=3;i<=6;i++){
+                    g.fill(cx-i,cy-i,cx-i+1,cy-i+1,color);
+                    g.fill(cx+i,cy-i,cx+i+1,cy-i+1,color);
+                    g.fill(cx-i,cy+i,cx-i+1,cy+i+1,color);
+                    g.fill(cx+i,cy+i,cx+i+1,cy+i+1,color);
+                }
+            }
+        }
         radar(g,h);
         if(mc.options.keyPlayerList.isDown())scoreboard(g,v);
+    }
+    private static String noticeLabel(MilitaryCombatEvents.Notice n){
+        String key=n.key().toLowerCase(Locale.ROOT);
+        String label=switch(key){
+            case "medal:headshot","headshot" -> "TIR À LA TÊTE";
+            case "kill","elimination","medal:kill" -> "ÉLIMINATION";
+            case "assist" -> "ASSISTANCE";
+            case "capture" -> "OBJECTIF CAPTURÉ";
+            case "defense" -> "DÉFENSE";
+            default -> {
+                String value=key.contains(":")?key.substring(key.indexOf(':')+1):key;
+                yield value.replace('_',' ').toUpperCase(Locale.ROOT);
+            }
+        };
+        return label+(n.xp()>0?" +"+n.xp()+" XP":"");
     }
     private static String seconds(long ticks){long s=Math.max(0,ticks+19)/20;return String.format(Locale.ROOT,"%d:%02d",s/60,s%60);}
     private static String objectives(HudMatchViews.View v){var out=new StringJoiner(" ");for(int i=0;i<v.objectives().size();i++){var p=v.objectives().get(i);out.add((char)('A'+i)+":"+(p.contested()?"!":p.owner()==null?"-":p.owner().name().substring(0,1)));}return out.toString();}

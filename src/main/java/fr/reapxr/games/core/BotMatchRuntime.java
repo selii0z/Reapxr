@@ -13,6 +13,7 @@ public final class BotMatchRuntime {
         /** Model-authoritative projection. Must not cause vanilla death or grant a kit. */
         default void projectBotLife(UUID session, UUID bot, LifeProjection life) throws IOException {}
         default List<SafeSpawnSelector.Candidate> spawnCandidates(UUID session, UUID fighter) throws IOException {return List.of();}
+        default boolean allowsExposedRespawn(){return false;}
         /** Revalidate candidate and move the fighter while still unable to fight. Return false on unsafe spawn. */
         default boolean placeRespawn(UUID session, UUID fighter, String candidate) throws IOException {return false;}
     }
@@ -68,7 +69,10 @@ public final class BotMatchRuntime {
     void advance() throws IOException {
         if(!running())return;long now=tick();
         if(arena!=null)for(var s:arena.scores())if(s.present()&&s.health()==0&&s.respawnAt()>=0&&now>=s.respawnAt()){
-            UUID id=s.fighter().id();if(!respawnAllowed.test(id))continue;var candidate=SafeSpawnSelector.select(port.spawnCandidates(session,id),SPAWN_DISTANCE,random);
+            UUID id=s.fighter().id();if(!respawnAllowed.test(id))continue;var candidates=port.spawnCandidates(session,id);
+            var candidate=SafeSpawnSelector.select(candidates,SPAWN_DISTANCE,random);
+            if(candidate.isEmpty()&&port.allowsExposedRespawn()&&now-s.respawnAt()>=40)
+                candidate=SafeSpawnSelector.fallback(candidates);
             if(candidate.isPresent()&&port.placeRespawn(session,id,candidate.get().id())){if(arena.respawn(id,true))respawnHook.equip(id);}
         }
         projectLives();

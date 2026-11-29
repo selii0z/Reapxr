@@ -50,16 +50,19 @@ public final class BotBrain {
         case ELITE->new Tuning(4,1,3.5,72,120);};}
     private final Personality personality;private final Tuning tuning;private final RandomGenerator rng;
     private UUID tracking;private long acquiredAt,lastSeen=-1,lastTick=-1;private Pos lastKnown;
+    private String patrolTarget;private long patrolUntil;
     public BotBrain(Personality p,BotDifficulty d,RandomGenerator rng){personality=Objects.requireNonNull(p);tuning=tuning(Objects.requireNonNull(d));this.rng=Objects.requireNonNull(rng);}
     private Decision action(Action a,String reason){return new Decision(a,Optional.empty(),Optional.empty(),Optional.empty(),0,reason);}
     private Decision move(Pos p,String reason){return new Decision(Action.MOVE,Optional.empty(),Optional.of(p),Optional.empty(),0,reason);}
     private Decision site(Site s,Pos from){return new Decision(from.distance(s.pos)<=2 && s.kind!=SiteKind.CAPTURE&&s.kind!=SiteKind.DEFEND&&s.kind!=SiteKind.COVER&&s.kind!=SiteKind.PATROL&&s.kind!=SiteKind.GAS_SAFE&&s.kind!=SiteKind.REGROUP?Action.INTERACT:Action.MOVE,Optional.empty(),Optional.of(s.pos),Optional.of(s.id),0,s.kind.name());}
     private boolean safe(Perception p,Pos pos){return p.gas.map(g->g.safe(pos)).orElse(true);}
     private Optional<Site> closest(Perception p,SiteKind k){return p.sites.stream().filter(s->s.available&&s.kind==k&&safe(p,s.pos)).min(Comparator.comparingDouble(s->p.pos.distance(s.pos)));}
-    private Optional<Enemy> threat(Perception p){double range=tuning.range*(personality==Personality.PRECISION?1.25:1);return p.enemies.stream().filter(e->p.pos.distance(e.pos)<=range).min(Comparator.comparingDouble(e->p.pos.distance(e.pos)));}
+    private Optional<Enemy> threat(Perception p){double range=tuning.range*(personality==Personality.PRECISION?1.25:1);var visible=p.enemies.stream().filter(e->p.pos.distance(e.pos)<=range).toList();
+        var locked=visible.stream().filter(e->e.id.equals(tracking)).findFirst();
+        return locked.isPresent()?locked:visible.stream().min(Comparator.comparingDouble(e->p.pos.distance(e.pos)));}
     public Decision decide(Perception p){
         if(p.tick<lastTick)throw new IllegalArgumentException("out of order perception");lastTick=p.tick;
-        if(p.life!=Life.ALIVE){tracking=null;lastKnown=null;lastSeen=-1;return p.life==Life.DOWNED&&p.mode==Mode.ROYALE&&p.selfRevive&&!p.busy?action(Action.SELF_REVIVE,"self revive"):action(Action.WAIT,"inactive/downed");}
+        if(p.life!=Life.ALIVE){tracking=null;lastKnown=null;lastSeen=-1;patrolTarget=null;return p.life==Life.DOWNED&&p.mode==Mode.ROYALE&&p.selfRevive&&!p.busy?action(Action.SELF_REVIVE,"self revive"):action(Action.WAIT,"inactive/downed");}
         var enemy=threat(p);if(enemy.isPresent()){
             Enemy e=enemy.get();if(!e.id.equals(tracking)||lastSeen<0||p.tick-lastSeen>20){tracking=e.id;acquiredAt=p.tick;}lastSeen=p.tick;lastKnown=e.pos;
         }else tracking=null;
@@ -89,6 +92,13 @@ public final class BotBrain {
         if(p.ammo<p.reserve/4&&p.ammo<5&&p.reserve>0)return action(Action.RELOAD,"low magazine");
         // Investigate only a remembered observation, never shoot a hidden target. Adapter must validate path.
         if(lastKnown!=null&&p.tick-lastSeen<=tuning.memoryTicks&&personality==Personality.AGGRESSIF&&safe(p,lastKnown)&&p.pos.distance(lastKnown)>2)return move(lastKnown,"last observed position");
-        var patrol=closest(p,SiteKind.PATROL);return patrol.map(s->site(s,p.pos)).orElseGet(()->action(Action.WAIT,"no validated site"));
+        var patrol=p.sites.stream().filter(s->s.kind==SiteKind.PATROL&&s.available&&safe(p,s.pos)&&p.pos.distance(s.pos)>2).toList();
+        var retained=patrol.stream().filter(s->s.id.equals(patrolTarget)&&p.tick<patrolUntil).findFirst();
+        if(retained.isPresent())return site(retained.get(),p.pos);
+        var next=patrol.stream().filter(s->!s.id.equals(patrolTarget)).min(Comparator.comparingDouble(s->p.pos.distance(s.pos)));
+        if(next.isEmpty())next=patrol.stream().findFirst();
+        if(next.isEmpty())return action(Action.WAIT,"no validated site");
+        patrolTarget=next.get().id;patrolUntil=p.tick+100;
+        return site(next.get(),p.pos);
     }
 }
