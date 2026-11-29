@@ -39,7 +39,7 @@ public final class MinecraftBotWorld implements BotEntityBridge.World<Pathfinder
         bot.setItemSlot(EquipmentSlot.FEET,new ItemStack(Items.LEATHER_BOOTS));
         for(var slot:EquipmentSlot.values())bot.setDropChance(slot,0f);
         bot.moveTo(spawn.x(),spawn.y(),spawn.z(),0f,0f);
-        if(!level.noCollision(bot)||!level.getBlockState(p.below()).isFaceSturdy(level,p.below(),net.minecraft.core.Direction.UP))throw new IOException("Bot spawn obstructed");
+        if(!MinecraftArenaSpawn.safe(level,bounds,bot,bot.getBoundingBox(),spawn.x(),spawn.y(),spawn.z())){bot.discard();throw new IOException("Bot spawn obstructed or unsafe");}
         try{if(!level.addFreshEntity(bot))throw new IOException("Bot spawn refused");}
         catch(IOException|RuntimeException ex){bot.discard();throw ex;}
         return bot;
@@ -66,9 +66,8 @@ public final class MinecraftBotWorld implements BotEntityBridge.World<Pathfinder
     }
     @Override public boolean place(PathfinderMob e,BotBrain.Pos dest){
         if(!(e instanceof MilitaryBotEntity bot)||bot.militaryActive()||!bot.isInvisible())return false;
-        var p=BlockPos.containing(dest.x(),dest.y(),dest.z());
-        if(!inside(p)||!inside(p.above())||!inside(p.below())||!level.getBlockState(p.below()).isFaceSturdy(level,p.below(),net.minecraft.core.Direction.UP))return false;
-        if(!level.noCollision(e,e.getBoundingBox().move(dest.x()-e.getX(),dest.y()-e.getY(),dest.z()-e.getZ())))return false;
+        var target=e.getBoundingBox().move(dest.x()-e.getX(),dest.y()-e.getY(),dest.z()-e.getZ());
+        if(!MinecraftArenaSpawn.safe(level,bounds,e,target,dest.x(),dest.y(),dest.z()))return false;
         e.moveTo(dest.x(),dest.y(),dest.z(),e.getYRot(),e.getXRot());return e.distanceToSqr(dest.x(),dest.y(),dest.z())<.01;
     }
     @Override public void stop(PathfinderMob e){e.getNavigation().stop();}

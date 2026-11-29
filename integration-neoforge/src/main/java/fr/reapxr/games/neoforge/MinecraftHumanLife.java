@@ -1,8 +1,6 @@
 package fr.reapxr.games.neoforge;
 
 import fr.reapxr.games.core.*;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Pose;
@@ -40,11 +38,9 @@ public final class MinecraftHumanLife {
         if(!valid(p)||!p.isSpectator()||!map.spawns().contains(spawn))return false;
         var life=controller.humanLife(session,p.getUUID(),level.dimension().location().toString());
         if(life.isEmpty()||!life.get().respawnReady())return false;
-        var pos=new BlockPos(spawn.x(),spawn.y(),spawn.z());
-        for(var b:List.of(pos.below(),pos,pos.above()))if(!level.hasChunkAt(b)||!map.bounds().contains(new ArenaDefinition.Block(b.getX(),b.getY(),b.getZ())))return false;
         double x=spawn.x()+.5,y=spawn.y(),z=spawn.z()+.5;
-        if(!level.getBlockState(pos.below()).isFaceSturdy(level,pos.below(),Direction.UP)||!level.getFluidState(pos).isEmpty()||!level.getFluidState(pos.above()).isEmpty())return false;
-        if(!level.noCollision(p,p.getDimensions(Pose.STANDING).makeBoundingBox(x,y,z))||!authority.safeRespawn(session,p,spawn))return false;
+        var target=p.getDimensions(Pose.STANDING).makeBoundingBox(x,y,z);
+        if(!MinecraftArenaSpawn.safe(level,map.bounds(),p,target,x,y,z)||!authority.safeRespawn(session,p,spawn))return false;
         p.setCamera(p);
         MinecraftWorldPort.teleport(p,new MinecraftWorldPort.Destination(level,x,y,z,p.getYRot(),p.getXRot()));
         p.setDeltaMovement(0,0,0);p.fallDistance=0;
