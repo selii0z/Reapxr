@@ -213,3 +213,7 @@ Alpha 5 validée par le run 46412915461 : socle, 13 GameTests, démarrage du ser
 ### Alpha 6 — mémoire de patrouille
 
 Run 46414981321 : socle réussi ; compilation native arrêtée par `verifyRestored()` qui appelle `snapshots.hasPending` sans déclarer IOException. Signature corrigée, aucun critère de combat supprimé. Les cerveaux de bots gardent désormais les quatre dernières destinations terminées ou abandonnées et favorisent les sites nouveaux. Si tous les sites disponibles sont récents, ils reprennent le plus ancien site accessible au lieu de s'immobiliser. Historique effacé entre deux vies. Test de cycle A-B-C-D-A et de réinitialisation ajouté. Validation CI et comportement client à confirmer.
+
+### Alpha 7 — lisibilité du Match à mort
+
+Alpha 6 validée par le run 46418665760 : 13 GameTests, duel joueur/bot et combat bot/bot, respawn natif des bots et démarrage du JAR. Le HUD PvP utilise maintenant une barre de vie proportionnelle (rouge à 30 % ou moins), affiche le score du joueur et du meneur en FFA, et présente un vrai tableau avec colonnes rang, combattant, éliminations, morts et objectifs lorsque pertinents. Le tableau utilise la pagination déjà testée dans HudViewsTest, avance toutes les 2,5 secondes pendant le maintien de TAB et épingle la ligne du joueur si le classement ne tient pas à l'écran. Les scores et noms restent limités aux informations autorisées par le serveur. Aucun changement de protocole ou de dégâts. Rendu client à tester, compilation Alpha 7 en attente.

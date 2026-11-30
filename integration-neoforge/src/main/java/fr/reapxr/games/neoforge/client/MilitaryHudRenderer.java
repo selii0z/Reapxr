@@ -15,11 +15,11 @@ public final class MilitaryHudRenderer {
     private final MilitaryClientEndpoint endpoint;
     private final HudProfiles profiles;
     private GamesWire.Hud last;
-    private long receivedAt, noticeUntil, hitUntil, killUntil;
+    private long receivedAt, noticeUntil, hitUntil, killUntil, boardOpenedAt=-1;
     private List<MilitaryCombatEvents.Notice> notices=List.of();
     public MilitaryHudRenderer(MilitaryClientEndpoint endpoint){this.endpoint=Objects.requireNonNull(endpoint);this.profiles=endpoint.hudProfiles();}
     public void register(IEventBus gameBus){gameBus.addListener(this::render);}
-    private void reset(){last=null;notices=List.of();noticeUntil=hitUntil=killUntil=receivedAt=0;}
+    private void reset(){last=null;notices=List.of();noticeUntil=hitUntil=killUntil=receivedAt=0;boardOpenedAt=-1;}
     private void render(RenderGuiEvent.Post event){
         var mc=Minecraft.getInstance();var h=endpoint.state().hud().orElse(null);if(h==null||mc.player==null||mc.level==null){reset();return;}
         long now=System.nanoTime()/1_000_000L;
@@ -36,8 +36,8 @@ public final class MilitaryHudRenderer {
         var g=event.getGuiGraphics();var v=h.view();
         boolean br=v.mode()==GameCoordinator.Mode.BATTLE_ROYALE;
         boolean down=v.markers().stream().anyMatch(m->m.self()&&m.downed());
-        panel(g,v,Element.HEALTH,128,28,List.of(down?"À TERRE":v.health()==0?"ÉLIMINÉ":"VIE  "+v.health()+" / "+v.maxHealth(),br?"Armure "+v.armor()+" · Plaques "+v.plates():"Éliminations "+v.kills()+" · Morts "+v.deaths()));
-        panel(g,v,Element.SCORE,164,30,List.of(v.mode()==GameCoordinator.Mode.BATTLE_ROYALE?"Survivants "+v.alive()+" · Équipes "+v.teamsAlive():v.individual()?"Éliminations "+v.kills()+" / "+v.limit():"BLEU "+v.blue()+"  —  "+v.red()+" ROUGE",br?"Éliminations "+v.kills():v.health()==0?(v.respawnTicks()>0?"Réapparition "+seconds(v.respawnTicks()):"Recherche d'un point libre"):seconds(v.remainingTicks())));
+        healthPanel(g,v,down,br);
+        panel(g,v,Element.SCORE,164,30,List.of(v.mode()==GameCoordinator.Mode.BATTLE_ROYALE?"Survivants "+v.alive()+" · Équipes "+v.teamsAlive():v.individual()?"TOI "+v.kills()+" · 1er "+v.leaderKills()+" / "+v.limit():"BLEU "+v.blue()+"  —  "+v.red()+" ROUGE",br?"Éliminations "+v.kills():v.health()==0?(v.respawnTicks()>0?"Réapparition "+seconds(v.respawnTicks()):"Recherche d'un point libre"):seconds(v.remainingTicks())));
         if(v.health()>0)v.ammo().ifPresent(a->panel(g,v,Element.AMMO,112,29,List.of(a.gun(),a.loaded()+" / "+a.reserve())));
         if(!v.objectives().isEmpty())panel(g,v,Element.STREAKS,155,28,List.of("Objectifs "+objectives(v),"Bonus disponibles : "+v.available().size()));
         else if(!v.available().isEmpty())panel(g,v,Element.STREAKS,150,18,List.of("Bonus disponibles : "+v.available().size()));
@@ -66,7 +66,28 @@ public final class MilitaryHudRenderer {
         }
         radar(g,h);
         if(!br&&v.health()==0)respawnBanner(g,v);
-        if(mc.options.keyPlayerList.isDown())scoreboard(g,v);
+        if(mc.options.keyPlayerList.isDown()){
+            if(boardOpenedAt<0)boardOpenedAt=now;
+            scoreboard(g,v,mc.player.getUUID(),(now-boardOpenedAt)/2500);
+        }else boardOpenedAt=-1;
+    }
+    private void healthPanel(GuiGraphics g,HudMatchViews.View v,boolean down,boolean br){
+        final int w=128,h=36;
+        var p=place(g,v,Element.HEALTH,w,h);if(p==null||!p.visible())return;
+        var font=Minecraft.getInstance().font;var pose=g.pose();pose.pushPose();
+        try{
+            pose.translate(p.x(),p.y(),0);pose.scale(p.width()/(float)w,p.height()/(float)h,1);
+            int alpha=(int)(p.alpha()*255)<<24;
+            MilitaryTheme.rounded(g,0,0,w,h,4,((int)(p.alpha()*220)<<24)|0x24272B);
+            String top=down?"À TERRE":v.health()==0?"ÉLIMINÉ":"VIE  "+v.health()+" / "+v.maxHealth();
+            int rgb=v.health()*100L<=v.maxHealth()*30L?0xFF6655:0x75D5A2;
+            g.drawString(font,top,5,4,alpha|0xEEEEEE,false);
+            g.fill(5,15,w-5,20,alpha|0x41464C);
+            int filled=(int)((w-10)*Math.max(0,Math.min(1,v.health()/(double)Math.max(1,v.maxHealth()))));
+            if(filled>0)g.fill(5,15,5+filled,20,alpha|rgb);
+            String bottom=br?"Armure "+v.armor()+" · Plaques "+v.plates():"Élim. "+v.kills()+"  ·  Morts "+v.deaths();
+            g.drawString(font,font.plainSubstrByWidth(bottom,w-10),5,24,alpha|0xEEEEEE,false);
+        }finally{pose.popPose();}
     }
     /** Driven entirely by the last authoritative HUD frame. A zero countdown
      * is not a successful spawn; display the pending placement explicitly. */
@@ -135,5 +156,38 @@ public final class MilitaryHudRenderer {
     private boolean nowFreshIntel(GamesWire.Hud h){return h.view().health()>0&&System.nanoTime()/1_000_000L-receivedAt<=1000;}
     private static void dot(GuiGraphics g,HudProfiles.Pixel p,int cx,int cy,double dx,double dz,int color){if(Math.abs(dx)>64||Math.abs(dz)>64)return;int x=cx+(int)(dx*p.width()/140),y=cy+(int)(dz*p.height()/140);g.fill(x-1,y-1,x+2,y+2,((int)(p.alpha()*255)<<24)|color);}
 
-    private void scoreboard(GuiGraphics g,HudMatchViews.View v){int w=Math.min(250,g.guiWidth()-8),rows=Math.min(v.scoreboard().size(),Math.max(0,(g.guiHeight()-42)/12));if(w<80)return;int x=(g.guiWidth()-w)/2,y=15;var font=Minecraft.getInstance().font;MilitaryTheme.panel(g,x,y,w,26+rows*12,5,MilitaryVisualTheme.BACKGROUND,MilitaryVisualTheme.BORDER);g.drawString(font,"SCORES  ·  E / M / OBJ",x+5,y+5,0xD5B879,false);for(int i=0;i<rows;i++){var r=v.scoreboard().get(i);String line=name(r.id(),r.bot())+(r.present()?"":" (parti)")+"  "+r.kills()+" / "+r.deaths()+" / "+r.objectives();g.drawString(font,font.plainSubstrByWidth(line,w-10),x+5,y+20+i*12,0xEEEEEE,false);}}
+    private void scoreboard(GuiGraphics g,HudMatchViews.View v,UUID viewer,long pageNumber){
+        int w=Math.min(320,g.guiWidth()-12);
+        int capacity=Math.min(100,Math.max(0,(g.guiHeight()-54)/14));
+        if(w<150||capacity==0)return;
+        var page=HudMatchViews.scorePage(v,viewer,capacity,pageNumber);
+        var rows=new ArrayList<>(page.rows());page.pinned().ifPresent(rows::add);
+        int x=(g.guiWidth()-w)/2,y=12,h=42+rows.size()*14;
+        var font=Minecraft.getInstance().font;
+        MilitaryTheme.panel(g,x,y,w,h,5,MilitaryVisualTheme.BACKGROUND,MilitaryVisualTheme.BORDER);
+        String heading=v.mode()==GameCoordinator.Mode.BATTLE_ROYALE?"ESCOUADE":v.individual()?"CHACUN POUR SOI":v.mode()==GameCoordinator.Mode.DOMINATION?"DOMINATION":"MATCH À MORT";
+        g.drawString(font,heading,x+7,y+6,0xD5B879,false);
+        String pageText=(page.index()+1)+"/"+page.pages();
+        g.drawString(font,pageText,x+w-font.width(pageText)-7,y+6,0xB9BEC6,false);
+        boolean objectives=!v.objectives().isEmpty();
+        int right=x+w-8,deathX=right-(objectives?42:0),killX=deathX-42;
+        g.fill(x+5,y+18,x+w-5,y+19,0xFF555A62);
+        g.drawString(font,"#  COMBATTANT",x+7,y+22,0xB9BEC6,false);
+        g.drawString(font,"É",killX-5,y+22,0xB9BEC6,false);
+        g.drawString(font,"M",deathX-5,y+22,0xB9BEC6,false);
+        if(objectives)g.drawString(font,"OBJ",right-font.width("OBJ"),y+22,0xB9BEC6,false);
+        for(int i=0;i<rows.size();i++){
+            var ranked=rows.get(i);var r=ranked.score();int ry=y+34+i*14;
+            boolean self=r.id().equals(viewer);
+            g.fill(x+5,ry-1,x+w-5,ry+12,self?0xFF494334:i%2==0?0xFF262B31:0xFF20252A);
+            int tint=!r.present()?0x8B9098:self?0xFFE0A0:r.team()==0&&!v.individual()&&v.mode()!=GameCoordinator.Mode.BATTLE_ROYALE?0x6CB5FF:r.team()==1&&!v.individual()&&v.mode()!=GameCoordinator.Mode.BATTLE_ROYALE?0xFF8A80:0xEEEEEE;
+            g.drawString(font,Integer.toString(ranked.rank()),x+7,ry+2,tint,false);
+            String label=(self?"TOI · ":"")+name(r.id(),r.bot())+(r.present()?"":" (parti)");
+            g.drawString(font,font.plainSubstrByWidth(label,Math.max(1,killX-x-34)),x+26,ry+2,tint,false);
+            String kills=Integer.toString(r.kills()),deaths=Integer.toString(r.deaths());
+            g.drawString(font,kills,killX-font.width(kills),ry+2,0xEEEEEE,false);
+            g.drawString(font,deaths,deathX-font.width(deaths),ry+2,0xEEEEEE,false);
+            if(objectives){String n=Integer.toString(r.objectives());g.drawString(font,n,right-font.width(n),ry+2,0xEEEEEE,false);}
+        }
+    }
 }
