@@ -6,6 +6,22 @@ import java.util.*;
  * never from client markers or block colors. Native geometry is checked separately. */
 public final class DominationBotSites {
     private DominationBotSites(){}
+    /** Stable, distributed standing destinations wholly within the capture sphere.
+     * Center remains a fallback for small zones or blocked positions. */
+    public static List<BotBrain.Pos> standingSlots(ArenaDefinition.Zone zone,UUID actor){
+        Objects.requireNonNull(zone);Objects.requireNonNull(actor);
+        var p=zone.center();var center=new BotBrain.Pos(p.x()+.5,p.y(),p.z()+.5);
+        int step=Math.min(3,(int)Math.floor((zone.radius()-.75)/Math.sqrt(2)));
+        if(step<1)return List.of(center);
+        int[][] offsets={{1,0},{1,1},{0,1},{-1,1},{-1,0},{-1,-1},{0,-1},{1,-1}};
+        int first=Math.floorMod(actor.hashCode(),offsets.length);
+        var slots=new ArrayList<BotBrain.Pos>();
+        for(int i=0;i<offsets.length;i++){
+            var o=offsets[(first+i)%offsets.length];
+            slots.add(new BotBrain.Pos(center.x()+o[0]*step,center.y(),center.z()+o[1]*step));
+        }
+        slots.add(center);return List.copyOf(slots);
+    }
     public static List<BotBrain.Site> forTeam(ArenaDefinition map,ArenaMatch.Side side,List<DominationPoint.State> states){
         Objects.requireNonNull(map);Objects.requireNonNull(side);
         var copy=List.copyOf(states);

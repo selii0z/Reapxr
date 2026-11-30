@@ -23,6 +23,20 @@ public final class DominationBotSitesTest {
         check(all.size()==5&&all.get(4).id().equals("objective_E"));
         for(int i=0;i<5;i++){var center=map.objectives().get(String.valueOf((char)('A'+i))).center();check(all.get(i).pos().equals(new BotBrain.Pos(center.x()+.5,center.y(),center.z()+.5)));}
         try{DominationBotSites.forTeam(map,ArenaMatch.Side.BLUE,List.of(neutral));throw new AssertionError("Invalid count accepted");}catch(IllegalArgumentException expected){}
+        for(var zone:map.objectives().values()){
+            var starts=new HashSet<BotBrain.Pos>();
+            var center=zone.center();
+            for(int i=0;i<8;i++){
+                var slots=DominationBotSites.standingSlots(zone,new UUID(0,i));
+                check(slots.size()==9&&new HashSet<>(slots).size()==9);
+                check(slots.equals(DominationBotSites.standingSlots(zone,new UUID(0,i))));
+                starts.add(slots.getFirst());
+                for(var dest:slots)check(dest.distance(new BotBrain.Pos(center.x()+.5,center.y()+.5,center.z()+.5))<=zone.radius());
+            }
+            check(starts.size()==8);
+        }
+        var narrow=new ArenaDefinition.Zone(map.objectives().get("A").center(),1);
+        check(DominationBotSites.standingSlots(narrow,new UUID(0,0)).size()==1);
         var wrong=PvpTrialMaps.definitions().stream().filter(m->m.id().equals("trial-deathmatch")).findFirst().orElseThrow();
         try{DominationBotSites.forTeam(wrong,ArenaMatch.Side.BLUE,states);throw new AssertionError("Foreign map accepted");}catch(IllegalArgumentException expected){}
         System.out.println("DominationBotSitesTest: objective ownership and classic/large variants passed");

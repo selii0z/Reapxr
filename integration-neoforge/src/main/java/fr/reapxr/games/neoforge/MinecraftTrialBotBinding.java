@@ -91,10 +91,17 @@ final class MinecraftTrialBotBinding implements MinecraftBotWorld.Binding {
         var member=roster.get(actor.getUUID());
         if(member.side()!=null){
             for(var site:DominationBotSites.forTeam(map,member.side(),controller.dominationObjectives(session))){
-                var dest=site.pos();
-                var box=actor.getDimensions(Pose.STANDING).makeBoundingBox(dest.x(),dest.y(),dest.z());
-                if(MinecraftArenaSpawn.safe(level,map.bounds(),actor,box,dest.x(),dest.y(),dest.z()))
-                    sites.add(site);
+                var zone=map.objectives().get(site.id().substring("objective_".length()));
+                if(zone==null)continue;
+                // Keep one destination per objective, but distribute teammates around
+                // its interior. Prefer a nearby safe position already reached.
+                var slots=new ArrayList<>(DominationBotSites.standingSlots(zone,actor.getUUID()));
+                slots.sort(Comparator.comparingInt(dest->here.distance(dest)<=1.5?0:1));
+                for(var dest:slots){
+                    var box=actor.getDimensions(Pose.STANDING).makeBoundingBox(dest.x(),dest.y(),dest.z());
+                    if(!MinecraftArenaSpawn.safe(level,map.bounds(),actor,box,dest.x(),dest.y(),dest.z()))continue;
+                    sites.add(new BotBrain.Site(site.id(),site.kind(),dest,true));break;
+                }
             }
         }
         var gas=controller.royaleGas(session);

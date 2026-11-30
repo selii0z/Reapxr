@@ -106,7 +106,12 @@ public final class BotBrainTest {
         f.ammo=0;ok(brain(Personality.PRUDENT,BotDifficulty.NORMAL).decide(f.get()).action()==RELOAD);
         f.ammo=30;f.hp=20;f.sites=List.of(site("cover",COVER,FAR));ok(brain(Personality.AGGRESSIF,BotDifficulty.NORMAL).decide(f.get()).site().orElseThrow().equals("cover"));
         f.hp=100;f.m=Mode.DOMINATION;f.sites=List.of(site("A",CAPTURE,FAR),site("B",DEFEND,NEAR));
-        ok(brain(Personality.AGGRESSIF,BotDifficulty.NORMAL).decide(f.get()).site().orElseThrow().equals("A"));ok(brain(Personality.SOUTIEN,BotDifficulty.NORMAL).decide(f.get()).site().orElseThrow().equals("B"));
+        ok(brain(Personality.AGGRESSIF,BotDifficulty.NORMAL).decide(f.get()).site().orElseThrow().equals("A"));ok(brain(Personality.SOUTIEN,BotDifficulty.NORMAL).decide(f.get()).action()==WAIT);
+        var guard=brain(Personality.SOUTIEN,BotDifficulty.NORMAL);
+        f.pos=new Pos(-5,0,0);ok(guard.decide(f.get()).site().orElseThrow().equals("B"));
+        f.t++;f.pos=NEAR;ok(guard.decide(f.get()).action()==WAIT);
+        f.t++;f.ammo=2;ok(guard.decide(f.get()).action()==RELOAD);
+        f.t++;f.ammo=30;f.pos=O;
         f.m=Mode.ROYALE;f.pos=new Pos(101,0,0);f.gas=Optional.of(new Gas(O,100,true));f.sites=List.of(site("unsafe",GAS_SAFE,new Pos(102,0,0)),site("safe",GAS_SAFE,FAR),site("loot",LOOT,NEAR));
         ok(brain(Personality.BUTIN,BotDifficulty.NORMAL).decide(f.get()).site().orElseThrow().equals("safe"));f.sites=List.of(site("unsafe",GAS_SAFE,new Pos(102,0,0)));ok(brain(Personality.BUTIN,BotDifficulty.NORMAL).decide(f.get()).action()==WAIT);
         f.pos=O;f.gas=Optional.empty();f.life=Life.DOWNED;f.self=true;ok(brain(Personality.SOUTIEN,BotDifficulty.NORMAL).decide(f.get()).action()==SELF_REVIVE);f.busy=true;ok(brain(Personality.SOUTIEN,BotDifficulty.NORMAL).decide(f.get()).action()==WAIT);

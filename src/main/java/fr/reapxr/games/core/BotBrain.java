@@ -135,7 +135,17 @@ public final class BotBrain {
             if((p.mode!=Mode.DEATHMATCH||p.tick>=retreatRetryAt)&&(personality!=Personality.AGGRESSIF||!e.clearShot)){var cover=closest(p,SiteKind.COVER);if(cover.isPresent()&&p.pos.distance(cover.get().pos)>2)return site(cover.get(),p.pos);}
             return action(Action.WAIT,"observe visible opponent");
         }
-        if(p.mode==Mode.DOMINATION){var objective=closest(p,personality==Personality.SOUTIEN?SiteKind.DEFEND:SiteKind.CAPTURE);if(objective.isEmpty())objective=closest(p,personality==Personality.SOUTIEN?SiteKind.CAPTURE:SiteKind.DEFEND);if(objective.isPresent())return site(objective.get(),p.pos);}
+        if(p.mode==Mode.DOMINATION){
+            // Refill before reaching the next fight, including while holding a point.
+            if(enemy.isEmpty()&&!p.weaponBusy&&p.ammo<5&&p.reserve>0)return action(Action.RELOAD,"reload between objectives");
+            var objective=closest(p,personality==Personality.SOUTIEN?SiteKind.DEFEND:SiteKind.CAPTURE);
+            if(objective.isEmpty())objective=closest(p,personality==Personality.SOUTIEN?SiteKind.CAPTURE:SiteKind.DEFEND);
+            if(objective.isPresent()){
+                var point=objective.get();
+                if(p.pos.distance(point.pos)<=1.5)return action(Action.WAIT,"hold "+point.id);
+                return site(point,p.pos);
+            }
+        }
         if(p.mode==Mode.ROYALE){List<SiteKind> order=switch(personality){case BUTIN->List.of(SiteKind.LOOT,SiteKind.DROP,SiteKind.BUY,SiteKind.CONTRACT);case SOUTIEN->List.of(SiteKind.REGROUP,SiteKind.BUY,SiteKind.CONTRACT,SiteKind.LOOT,SiteKind.DROP);case AGGRESSIF->List.of(SiteKind.CONTRACT,SiteKind.DROP,SiteKind.LOOT,SiteKind.BUY);case PRUDENT,PRECISION->List.of(SiteKind.BUY,SiteKind.LOOT,SiteKind.CONTRACT,SiteKind.DROP);};for(var k:order){var s=closest(p,k);if(s.isPresent())return site(s.get(),p.pos);}}
         if(!p.weaponBusy&&p.ammo<p.reserve/4&&p.ammo<5&&p.reserve>0)return action(Action.RELOAD,"low magazine");
         // Visible opponents beyond the weapon's effective range are not invisible.
