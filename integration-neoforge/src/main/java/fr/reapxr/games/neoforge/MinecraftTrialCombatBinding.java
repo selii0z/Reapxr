@@ -1,6 +1,7 @@
 package fr.reapxr.games.neoforge;
 
 import fr.reapxr.games.core.MilitaryMatchController;
+import fr.reapxr.games.core.PvpGunDamage;
 import net.minecraft.server.MinecraftServer;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -22,11 +23,9 @@ public final class MinecraftTrialCombatBinding implements TaCZNativeHooks.Bindin
     @Override public MilitaryMatchController controller(){return controller;}
     @Override public long serverTick(){return Integer.toUnsignedLong(server.getTickCount());}
     @Override public LocalDate serverDate(){return LocalDate.now(clock);}
-    /** Trial policy: Minecraft's standard 20 HP corresponds to 100 military HP.
-     * Keep positive damage positive; cap pathological event values. Balance is provisional. */
+    /** Mode-specific balancing; the authenticated controller owns the active mode. */
     @Override public int militaryDamage(float nativeDamage){
-        if(!Float.isFinite(nativeDamage)||nativeDamage<=0)return 0;
-        return (int)Math.max(1,Math.min(1000,Math.round((double)nativeDamage*5)));
+        return PvpGunDamage.convert(controller.active().map(s->s.mode()).orElse(null),nativeDamage);
     }
     @Override public void projectHealth(UUID victim){
         // The controller already projects both bot and human life synchronously.

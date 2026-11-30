@@ -9,6 +9,24 @@ public final class ArenaMatchTest {
     private static void ticks(ArenaMatch m,int n,List<Set<UUID>> occ){for(int i=0;i<n;i++)m.tick(occ);}
     public static void main(String[] args){
         UUID a=UUID.randomUUID(),b=UUID.randomUUID(),c=UUID.randomUUID(),d=UUID.randomUUID();
+        for(var mode:List.of(GameCoordinator.Mode.MATCH_A_MORT,GameCoordinator.Mode.DOMINATION)){
+            ok(PvpGunDamage.convert(mode,8)==24);
+            ok(PvpGunDamage.convert(mode,12)==36);
+            ok(PvpGunDamage.convert(mode,20)==60);
+            ok(PvpGunDamage.convert(mode,.01f)==1);
+            ok(PvpGunDamage.convert(mode,Float.MAX_VALUE)==1000);
+            for(float invalid:new float[]{0,-1,Float.NaN,Float.POSITIVE_INFINITY})
+                ok(PvpGunDamage.convert(mode,invalid)==0);
+        }
+        ok(PvpGunDamage.convert(GameCoordinator.Mode.BATTLE_ROYALE,12)==60);
+        ok(PvpGunDamage.convert(GameCoordinator.Mode.ZOMBIES,12)==0);
+        ok(PvpGunDamage.convert(null,12)==0);
+        var balanced=new ArenaMatch(Rules.standard(Variant.INDIVIDUAL),List.of(new Fighter(a,null,false),new Fighter(b,null,true)));
+        balanced.start();
+        int impact=PvpGunDamage.convert(GameCoordinator.Mode.MATCH_A_MORT,12);
+        ok(!balanced.damage(a,b,impact,false).killed()&&score(balanced,b).health()==64);
+        ok(!balanced.damage(a,b,impact,false).killed()&&score(balanced,b).health()==28);
+        ok(balanced.damage(a,b,impact,false).killed()&&score(balanced,b).health()==0);
         var team=List.of(new Fighter(a,Side.BLUE,false),new Fighter(b,Side.RED,true),new Fighter(c,Side.BLUE,false),new Fighter(d,Side.RED,false));
         var r=new Rules(Variant.TEAM,2,10000,100,false,100);
         reject(()->new ArenaMatch(r,List.of(team.get(0),team.get(2))));reject(()->new ArenaMatch(r,List.of(team.get(0),team.get(0))));
