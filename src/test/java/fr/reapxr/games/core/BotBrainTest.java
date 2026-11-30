@@ -122,6 +122,23 @@ public final class BotBrainTest {
         f.t++;f.pos=NEAR;ok(guard.decide(f.get()).action()==WAIT);
         f.t++;f.ammo=2;ok(guard.decide(f.get()).action()==RELOAD);
         f.t++;f.ammo=30;f.pos=O;
+        // Avoid piling onto a crowded objective, keep a viable assignment
+        // through small changes, and reconsider when ownership changes.
+        var coordinator=brain(Personality.AGGRESSIF,BotDifficulty.NORMAL);var teamFrame=new Frame();
+        teamFrame.m=Mode.DOMINATION;
+        var closePoint=site("A",CAPTURE,new Pos(8,0,0));
+        var otherPoint=site("B",CAPTURE,new Pos(20,0,0));
+        teamFrame.sites=List.of(closePoint,otherPoint);
+        teamFrame.allies=List.of(new Ally(new UUID(0,11),new Pos(8,0,0),false),
+            new Ally(new UUID(0,12),new Pos(9,0,0),false),new Ally(new UUID(0,13),new Pos(7,0,0),false));
+        ok(coordinator.decide(teamFrame.get()).site().orElseThrow().equals("B"));
+        teamFrame.t++;teamFrame.allies=List.of();teamFrame.pos=new Pos(13,0,0);
+        ok(coordinator.decide(teamFrame.get()).site().orElseThrow().equals("B"));
+        teamFrame.t++;teamFrame.sites=List.of(closePoint,site("B",DEFEND,otherPoint.pos()));
+        ok(coordinator.decide(teamFrame.get()).site().orElseThrow().equals("A"));
+        teamFrame.t++;teamFrame.life=Life.INACTIVE;ok(coordinator.decide(teamFrame.get()).action()==WAIT);
+        teamFrame.t++;teamFrame.life=Life.ALIVE;teamFrame.pos=O;teamFrame.sites=List.of(closePoint,otherPoint);
+        ok(coordinator.decide(teamFrame.get()).site().orElseThrow().equals("A"));
         f.m=Mode.ROYALE;f.pos=new Pos(101,0,0);f.gas=Optional.of(new Gas(O,100,true));f.sites=List.of(site("unsafe",GAS_SAFE,new Pos(102,0,0)),site("safe",GAS_SAFE,FAR),site("loot",LOOT,NEAR));
         ok(brain(Personality.BUTIN,BotDifficulty.NORMAL).decide(f.get()).site().orElseThrow().equals("safe"));f.sites=List.of(site("unsafe",GAS_SAFE,new Pos(102,0,0)));ok(brain(Personality.BUTIN,BotDifficulty.NORMAL).decide(f.get()).action()==WAIT);
         f.pos=O;f.gas=Optional.empty();f.life=Life.DOWNED;f.self=true;ok(brain(Personality.SOUTIEN,BotDifficulty.NORMAL).decide(f.get()).action()==SELF_REVIVE);f.busy=true;ok(brain(Personality.SOUTIEN,BotDifficulty.NORMAL).decide(f.get()).action()==WAIT);

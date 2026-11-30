@@ -56,6 +56,16 @@ public final class BotBrain {
     private final Personality personality;private final Tuning tuning;private final RandomGenerator rng;
     private UUID tracking;private long acquiredAt,lastSeen=-1,lastTick=-1;private Pos lastKnown;
     private String patrolTarget;private long patrolUntil;
+    private String objectiveTarget;private SiteKind objectiveKind;
+    private double objectiveCost(Perception p,Site s){
+        var preferred=personality==Personality.SOUTIEN?SiteKind.DEFEND:SiteKind.CAPTURE;
+        // Only observed allies contribute to congestion; no hidden enemy positions.
+        long nearby=p.allies.stream().filter(a->!a.downed&&a.pos.distance(s.pos)<=7).count();
+        double congestion=12.0*Math.max(0,nearby-1);
+        double role=s.kind==preferred?0:18;
+        double continuity=s.id.equals(objectiveTarget)&&s.kind==objectiveKind?6:0;
+        return p.pos.distance(s.pos)+congestion+role-continuity;
+    }
     private Pos retreatDestination,retreatProgress;
     private long retreatUntil,retreatCheckedAt,retreatRetryAt;
     private boolean retreatArrived;
@@ -83,7 +93,7 @@ public final class BotBrain {
         return locked.isPresent()?locked:visible.stream().min(Comparator.comparingDouble(e->p.pos.distance(e.pos)));}
     public Decision decide(Perception p){
         if(p.tick<lastTick)throw new IllegalArgumentException("out of order perception");lastTick=p.tick;
-        if(p.life!=Life.ALIVE){tracking=null;lastKnown=null;lastSeen=-1;patrolTarget=null;recentPatrol.clear();clearRetreat();retreatUntil=retreatRetryAt=0;pursuitProgress=null;return p.life==Life.DOWNED&&p.mode==Mode.ROYALE&&p.selfRevive&&!p.busy?action(Action.SELF_REVIVE,"self revive"):action(Action.WAIT,"inactive/downed");}
+        if(p.life!=Life.ALIVE){tracking=null;lastKnown=null;lastSeen=-1;patrolTarget=null;objectiveTarget=null;objectiveKind=null;recentPatrol.clear();clearRetreat();retreatUntil=retreatRetryAt=0;pursuitProgress=null;return p.life==Life.DOWNED&&p.mode==Mode.ROYALE&&p.selfRevive&&!p.busy?action(Action.SELF_REVIVE,"self revive"):action(Action.WAIT,"inactive/downed");}
         var enemy=threat(p);if(enemy.isPresent()){
             Enemy e=enemy.get();if(!e.id.equals(tracking)||lastSeen<0||p.tick-lastSeen>20){tracking=e.id;acquiredAt=p.tick;}lastSeen=p.tick;lastKnown=e.pos;pursuitProgress=null;
         }else tracking=null;
@@ -138,10 +148,10 @@ public final class BotBrain {
         if(p.mode==Mode.DOMINATION){
             // Refill before reaching the next fight, including while holding a point.
             if(enemy.isEmpty()&&!p.weaponBusy&&p.ammo<5&&p.reserve>0)return action(Action.RELOAD,"reload between objectives");
-            var objective=closest(p,personality==Personality.SOUTIEN?SiteKind.DEFEND:SiteKind.CAPTURE);
-            if(objective.isEmpty())objective=closest(p,personality==Personality.SOUTIEN?SiteKind.CAPTURE:SiteKind.DEFEND);
+            var objective=p.sites.stream().filter(s->s.available&&(s.kind==SiteKind.CAPTURE||s.kind==SiteKind.DEFEND))
+                .min(Comparator.comparingDouble((Site s)->objectiveCost(p,s)).thenComparing(Site::id));
             if(objective.isPresent()){
-                var point=objective.get();
+                var point=objective.get();objectiveTarget=point.id;objectiveKind=point.kind;
                 if(p.pos.distance(point.pos)<=1.5)return action(Action.WAIT,"hold "+point.id);
                 return site(point,p.pos);
             }
