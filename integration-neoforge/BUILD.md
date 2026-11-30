@@ -209,3 +209,7 @@ Run 46410755648 : 12/13 GameTests réussis, dont Domination et Grande Domination
 ### Alpha 6 — test de combat entre bots
 
 Alpha 5 validée par le run 46412915461 : socle, 13 GameTests, démarrage du serveur dédié et démarrage du JAR installé. Le scénario réel est prolongé dans une deuxième partie FFA à trois combattants, après vérification de la restauration de la première partie. Deux bots sont placés dans un couloir libre, le joueur derrière un couvert. Le test exige une élimination TaCZ entre bots visible dans le fil, le crédit au tableau des scores, puis la réapparition native du bot éliminé avec chargeur et avatar actifs. Aucun appel de dégâts synthétique. Le délai GameTest est augmenté pour les deux parties, les critères du duel restent inchangés. Nouvelle validation CI en attente ; aucun changement d'équilibrage des dégâts.
+
+### Alpha 6 — mémoire de patrouille
+
+Run 46414981321 : socle réussi ; compilation native arrêtée par `verifyRestored()` qui appelle `snapshots.hasPending` sans déclarer IOException. Signature corrigée, aucun critère de combat supprimé. Les cerveaux de bots gardent désormais les quatre dernières destinations terminées ou abandonnées et favorisent les sites nouveaux. Si tous les sites disponibles sont récents, ils reprennent le plus ancien site accessible au lieu de s'immobiliser. Historique effacé entre deux vies. Test de cycle A-B-C-D-A et de réinitialisation ajouté. Validation CI et comportement client à confirmer.

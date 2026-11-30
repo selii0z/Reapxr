@@ -49,6 +49,18 @@ public final class BotBrainTest {
         longRange.sites=List.of(site("away",PATROL,new Pos(-8,0,0)),site("towards",PATROL,new Pos(20,0,0)));
         var approachPlan=approach.decide(longRange.get());
         ok(approachPlan.action()==MOVE&&approachPlan.site().orElseThrow().equals("towards"));
+        // A bot with three or more available waypoints must not ping-pong A/B.
+        var exploration=brain(Personality.AGGRESSIF,BotDifficulty.NORMAL);var cycle=new Frame();
+        var aSite=site("a",PATROL,new Pos(5,0,0));var bSite=site("b",PATROL,new Pos(10,0,0));
+        var cSite=site("c",PATROL,new Pos(20,0,0));var dSite=site("d",PATROL,new Pos(30,0,0));
+        cycle.sites=List.of(aSite,bSite,cSite,dSite);
+        ok(exploration.decide(cycle.get()).site().orElseThrow().equals("a"));
+        cycle.t++;cycle.pos=aSite.pos();ok(exploration.decide(cycle.get()).site().orElseThrow().equals("b"));
+        cycle.t++;cycle.pos=bSite.pos();ok(exploration.decide(cycle.get()).site().orElseThrow().equals("c"));
+        cycle.t++;cycle.pos=cSite.pos();ok(exploration.decide(cycle.get()).site().orElseThrow().equals("d"));
+        cycle.t++;cycle.pos=dSite.pos();ok(exploration.decide(cycle.get()).site().orElseThrow().equals("a"));
+        cycle.t++;cycle.life=Life.INACTIVE;ok(exploration.decide(cycle.get()).action()==WAIT);
+        cycle.t++;cycle.life=Life.ALIVE;cycle.pos=new Pos(9,0,0);ok(exploration.decide(cycle.get()).site().orElseThrow().equals("a"));
         Frame f=new Frame();f.allies=List.of(new Ally(ALLY,NEAR,false));f.enemies=List.of(new Enemy(ALLY,NEAR,true));reject(f::get);f.enemies=List.of();f.allies=List.of();
         f.ammo=0;ok(brain(Personality.PRUDENT,BotDifficulty.NORMAL).decide(f.get()).action()==RELOAD);
         f.ammo=30;f.hp=20;f.sites=List.of(site("cover",COVER,FAR));ok(brain(Personality.AGGRESSIF,BotDifficulty.NORMAL).decide(f.get()).site().orElseThrow().equals("cover"));

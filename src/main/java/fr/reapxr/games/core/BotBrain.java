@@ -51,6 +51,12 @@ public final class BotBrain {
     private final Personality personality;private final Tuning tuning;private final RandomGenerator rng;
     private UUID tracking;private long acquiredAt,lastSeen=-1,lastTick=-1;private Pos lastKnown;
     private String patrolTarget;private long patrolUntil;
+    // Small bounded history prevents the nearest two points becoming a permanent loop.
+    private final ArrayDeque<String> recentPatrol=new ArrayDeque<>();
+    private void rememberPatrol(String id){
+        recentPatrol.remove(id);recentPatrol.addLast(id);
+        while(recentPatrol.size()>4)recentPatrol.removeFirst();
+    }
     public BotBrain(Personality p,BotDifficulty d,RandomGenerator rng){personality=Objects.requireNonNull(p);tuning=tuning(Objects.requireNonNull(d));this.rng=Objects.requireNonNull(rng);}
     private Decision action(Action a,String reason){return new Decision(a,Optional.empty(),Optional.empty(),Optional.empty(),0,reason);}
     private Decision move(Pos p,String reason){return new Decision(Action.MOVE,Optional.empty(),Optional.of(p),Optional.empty(),0,reason);}
@@ -62,7 +68,7 @@ public final class BotBrain {
         return locked.isPresent()?locked:visible.stream().min(Comparator.comparingDouble(e->p.pos.distance(e.pos)));}
     public Decision decide(Perception p){
         if(p.tick<lastTick)throw new IllegalArgumentException("out of order perception");lastTick=p.tick;
-        if(p.life!=Life.ALIVE){tracking=null;lastKnown=null;lastSeen=-1;patrolTarget=null;return p.life==Life.DOWNED&&p.mode==Mode.ROYALE&&p.selfRevive&&!p.busy?action(Action.SELF_REVIVE,"self revive"):action(Action.WAIT,"inactive/downed");}
+        if(p.life!=Life.ALIVE){tracking=null;lastKnown=null;lastSeen=-1;patrolTarget=null;recentPatrol.clear();return p.life==Life.DOWNED&&p.mode==Mode.ROYALE&&p.selfRevive&&!p.busy?action(Action.SELF_REVIVE,"self revive"):action(Action.WAIT,"inactive/downed");}
         var enemy=threat(p);if(enemy.isPresent()){
             Enemy e=enemy.get();if(!e.id.equals(tracking)||lastSeen<0||p.tick-lastSeen>20){tracking=e.id;acquiredAt=p.tick;}lastSeen=p.tick;lastKnown=e.pos;
         }else tracking=null;
@@ -107,7 +113,15 @@ public final class BotBrain {
         var patrol=p.sites.stream().filter(s->s.kind==SiteKind.PATROL&&s.available&&safe(p,s.pos)&&p.pos.distance(s.pos)>2).toList();
         var retained=patrol.stream().filter(s->s.id.equals(patrolTarget)&&p.tick<patrolUntil).findFirst();
         if(retained.isPresent())return site(retained.get(),p.pos);
-        var next=patrol.stream().filter(s->!s.id.equals(patrolTarget)).min(Comparator.comparingDouble(s->p.pos.distance(s.pos)));
+        if(patrolTarget!=null)rememberPatrol(patrolTarget);
+        var next=patrol.stream().filter(s->!recentPatrol.contains(s.id))
+            .min(Comparator.comparingDouble(s->p.pos.distance(s.pos)));
+        // If only recent destinations remain, revisit the least recently chosen
+        // one rather than freezing or picking the same destination repeatedly.
+        if(next.isEmpty())for(String previous:recentPatrol){
+            next=patrol.stream().filter(s->s.id.equals(previous)&&!s.id.equals(patrolTarget)).findFirst();
+            if(next.isPresent())break;
+        }
         if(next.isEmpty())next=patrol.stream().findFirst();
         if(next.isEmpty())return action(Action.WAIT,"no validated site");
         patrolTarget=next.get().id;patrolUntil=p.tick+100;

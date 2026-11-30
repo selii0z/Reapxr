@@ -178,7 +178,7 @@ public final class DeathmatchGameplayTests {
                 }
             });
         }
-        void verifyRestored(){
+        void verifyRestored()throws IOException{
             test.assertTrue(player.serverLevel()==origin&&player.position().distanceToSqr(originPos)<.01
                 &&player.getInventory().getItem(7).is(Items.EMERALD)&&player.getInventory().getItem(7).getCount()==17
                 &&!snapshots.hasPending(id),"Real combat recovery failed");
