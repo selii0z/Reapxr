@@ -21,6 +21,24 @@ public final class HudMatchViews {
                        List<MilitaryCombatEvents.Notice> notices,List<ScoreRow> scoreboard){
         public View{objectives=List.copyOf(objectives);allies=List.copyOf(allies);markers=List.copyOf(markers);available=Map.copyOf(available);feed=List.copyOf(feed);notices=List.copyOf(notices);scoreboard=List.copyOf(scoreboard);}
     }
+    /** A single local feedback cue per fresh arena snapshot. No progression,
+     * inventory mutation or new network action is needed to acknowledge a kill. */
+    public enum ArenaCue { NONE, HIT, KILL, HEADSHOT, DEATH, RESPAWN }
+    public static ArenaCue arenaCue(View previous,View current){
+        Objects.requireNonNull(current);
+        if(current.mode()!=Mode.MATCH_A_MORT&&current.mode()!=Mode.DOMINATION)return ArenaCue.NONE;
+        if(previous!=null&&(previous.mode()!=current.mode()||current.tick()<=previous.tick()))return ArenaCue.NONE;
+        if(previous!=null){
+            if(previous.health()>0&&current.health()==0)return ArenaCue.DEATH;
+            if(previous.health()==0&&current.health()>0)return ArenaCue.RESPAWN;
+        }
+        if(current.health()==0)return ArenaCue.NONE;
+        if(current.notices().stream().anyMatch(n->n.key().equalsIgnoreCase("headshot")||n.key().equalsIgnoreCase("medal:headshot")))return ArenaCue.HEADSHOT;
+        if(current.notices().stream().anyMatch(n->n.key().equalsIgnoreCase("elimination")||n.key().equalsIgnoreCase("kill"))
+            ||previous!=null&&current.kills()>previous.kills())return ArenaCue.KILL;
+        if(current.notices().stream().anyMatch(n->n.key().equalsIgnoreCase("hit")))return ArenaCue.HIT;
+        return ArenaCue.NONE;
+    }
     /** Client presentation only: retain absolute rankings and the viewer's own row.
      * Pagination cannot reveal rows that the server did not include in the view. */
     public record RankedRow(int rank,ScoreRow score){}

@@ -50,9 +50,26 @@ public final class HudViewsTest {
                 var m=new ArenaMatch(ArenaMatch.Rules.standard(ArenaMatch.Variant.DOMINATION),List.of(new ArenaMatch.Fighter(a,ArenaMatch.Side.BLUE,false),new ArenaMatch.Fighter(b,ArenaMatch.Side.BLUE,false),new ArenaMatch.Fighter(c,ArenaMatch.Side.RED,true)));m.start();var bridge=new ArenaCombatBridge(m,e);
                 var positions=Map.of(a,new GasZone.Position(1,1),b,new GasZone.Position(5,5),c,new GasZone.Position(9,9));var ammo=new HudMatchViews.Ammo("tacz:m4a1",20,80);var notices=List.of(new MilitaryCombatEvents.Notice(a,"hit",0),new MilitaryCombatEvents.Notice(b,"secret",50));
                 var v=HudMatchViews.arena(m,e,a,positions,ammo,notices);ok(v.mode()==Mode.DOMINATION&&v.health()==100&&v.maxHealth()==100);ok(v.markers().size()==2&&v.markers().stream().noneMatch(x->x.id().equals(c)));ok(v.allies().size()==1&&v.allies().getFirst().id().equals(b));ok(v.notices().size()==1&&v.notices().getFirst().actor().equals(a));ok(v.ammo().orElseThrow().equals(ammo));ok(v.scoreboard().size()==3);ok(v.objectives().size()==3&&v.limit()==200);ok(v.remainingTicks()==18000);rejects(IllegalArgumentException.class,()->HudMatchViews.arena(m,e,c,positions,ammo,notices));rejects(IllegalArgumentException.class,()->HudMatchViews.arena(m,e,UUID.randomUUID(),positions,ammo,notices));
+                ok(HudMatchViews.arenaCue(null,v)==HudMatchViews.ArenaCue.HIT);
+                ok(HudMatchViews.arenaCue(v,v)==HudMatchViews.ArenaCue.NONE);
                 for(int i=0;i<200;i++)bridge.tick(List.of(Set.of(a),Set.of(),Set.of()),DATE);v=HudMatchViews.arena(m,e,a,positions,ammo,notices);ok(v.objectives().getFirst().owner()==DominationPoint.Team.BLUE);ok(v.remainingTicks()==17800);
-                bridge.hit(a,c,100,false,MilitaryCombatEvents.Cause.GUN,new MilitaryCombatEvents.Gun("tacz:m4a1",true,true,false),true,DATE);v=HudMatchViews.arena(m,e,a,positions,ammo,notices);ok(v.kills()==1&&v.feed().size()==1&&v.feed().getFirst().headshot());ok(v.scoreboard().getFirst().id().equals(a));
+                var beforeKill=v;
+                bridge.tick(List.of(Set.of(),Set.of(),Set.of()),DATE);
+                bridge.hit(a,c,100,false,MilitaryCombatEvents.Cause.GUN,new MilitaryCombatEvents.Gun("tacz:m4a1",true,true,false),true,DATE);
+                v=HudMatchViews.arena(m,e,a,positions,ammo,List.of());
+                ok(v.kills()==1&&v.feed().size()==1&&v.feed().getFirst().headshot());ok(v.scoreboard().getFirst().id().equals(a));
+                ok(HudMatchViews.arenaCue(beforeKill,v)==HudMatchViews.ArenaCue.KILL);
+                var withHeadshot=HudMatchViews.arena(m,e,a,positions,ammo,List.of(new MilitaryCombatEvents.Notice(a,"medal:HEADSHOT",0),new MilitaryCombatEvents.Notice(a,"headshot",0)));
+                ok(HudMatchViews.arenaCue(beforeKill,withHeadshot)==HudMatchViews.ArenaCue.HEADSHOT);
+                var beforeDeath=v;
                 for(int i=0;i<60;i++)bridge.tick(List.of(Set.of(),Set.of(),Set.of()),DATE);ok(m.respawn(c,true));bridge.hit(c,a,100,false,MilitaryCombatEvents.Cause.GUN,new MilitaryCombatEvents.Gun("tacz:m4a1",true,true,false),false,DATE);v=HudMatchViews.arena(m,e,a,positions,null,notices);ok(v.health()==0&&v.respawnTicks()==60&&v.markers().stream().noneMatch(x->x.id().equals(a)));ok(v.ammo().isEmpty());
+                ok(HudMatchViews.arenaCue(beforeDeath,v)==HudMatchViews.ArenaCue.DEATH);
+                var eliminated=v;
+                for(int i=0;i<60;i++)bridge.tick(List.of(Set.of(),Set.of(),Set.of()),DATE);
+                ok(m.respawn(a,true));
+                var returned=HudMatchViews.arena(m,e,a,positions,ammo,List.of());
+                ok(HudMatchViews.arenaCue(eliminated,returned)==HudMatchViews.ArenaCue.RESPAWN);
+                ok(HudMatchViews.arenaCue(returned,eliminated)==HudMatchViews.ArenaCue.NONE);
                 // Separate FFA session: never expose other players' positions.
                 UUID x=UUID.randomUUID(),y=UUID.randomUUID();var ff=new ArenaMatch(ArenaMatch.Rules.standard(ArenaMatch.Variant.INDIVIDUAL),List.of(new ArenaMatch.Fighter(x,null,false),new ArenaMatch.Fighter(y,null,true)));ff.start();var fe=new MilitaryCombatEvents(store.allocateMatch(),UUID.randomUUID(),MilitaryChallenges.Mode.DEATHMATCH,true,BotDifficulty.NORMAL,cat,svc,List.of(f(x,false,0),f(y,true,1)));
                 var fv=HudMatchViews.arena(ff,fe,x,Map.of(x,new GasZone.Position(1,1),y,new GasZone.Position(2,2)),null,List.of());ok(fv.individual()&&fv.limit()==30&&fv.markers().size()==1&&fv.allies().isEmpty());
@@ -62,6 +79,7 @@ public final class HudViewsTest {
                 UUID me=fighters.getFirst().id(),ally=fighters.get(1).id(),enemy=fighters.get(2).id();var br=new RoyaleMatch(2,fighters,pos,GasZone.standard(500,16,new Random(1)));br.start();var be=new MilitaryCombatEvents(store.allocateMatch(),UUID.randomUUID(),MilitaryChallenges.Mode.ROYALE,false,BotDifficulty.NORMAL,cat,svc,ef);
                 br.credit(me,4000);br.grantPlates(me,3);br.startContract(me,RoyaleEconomy.ContractType.values()[0],3,1000);var bv=HudMatchViews.royale(br,be,me,pos,null,List.of());ok(bv.mode()==Mode.BATTLE_ROYALE&&bv.armor()==100&&bv.plates()==3&&bv.cash()==4000);ok(bv.alive()==16&&bv.teamsAlive()==8&&bv.gas().isPresent()&&bv.contract().isPresent());ok(bv.markers().size()==2&&bv.markers().stream().noneMatch(t->t.id().equals(enemy)));ok(bv.allies().getFirst().id().equals(ally));ok(bv.available().isEmpty());ok(bv.scoreboard().size()==2&&bv.scoreboard().stream().noneMatch(r->r.id().equals(enemy)));
                 br.hit(enemy,ally,250);bv=HudMatchViews.royale(br,be,me,pos,null,List.of());ok(bv.allies().getFirst().downed()&&bv.markers().stream().anyMatch(t->t.id().equals(ally)&&t.downed()));
+                ok(HudMatchViews.arenaCue(null,bv)==HudMatchViews.ArenaCue.NONE);
                 scorePages(bv,me);scorePages(bv,enemy); // an enemy cannot be added by pagination
                 var big=new ArrayList<HudMatchViews.ScoreRow>();for(int i=0;i<100;i++)big.add(new HudMatchViews.ScoreRow(i==99?a:new UUID(1,i),i!=99,i%2,100-i,i,0,true));
                 var bigView=replaceBoard(v,big);scorePages(bigView,a);scorePages(replaceBoard(v,List.of()),a);

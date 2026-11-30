@@ -3,6 +3,7 @@ package fr.reapxr.games.neoforge.client;
 import fr.reapxr.games.core.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.sounds.SoundEvents;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import java.util.*;
@@ -23,13 +24,33 @@ public final class MilitaryHudRenderer {
     private void render(RenderGuiEvent.Post event){
         var mc=Minecraft.getInstance();var h=endpoint.state().hud().orElse(null);if(h==null||mc.player==null||mc.level==null){reset();return;}
         long now=System.nanoTime()/1_000_000L;
-        if(h!=last){if(last==null||!last.session().equals(h.session()))reset();last=h;receivedAt=now;
-            if(!h.view().notices().isEmpty()){
+        if(h!=last){
+            if(last==null||!last.session().equals(h.session()))reset();
+            var previous=last==null?null:last.view();
+            last=h;receivedAt=now;
+            boolean arena=h.view().mode()==GameCoordinator.Mode.MATCH_A_MORT||h.view().mode()==GameCoordinator.Mode.DOMINATION;
+            var fresh=h.view().notices().stream().filter(n->!n.key().equals("hit")).toList();
+            if(!fresh.isEmpty()){notices=fresh;noticeUntil=now+2200;}
+            if(arena){
+                var cue=HudMatchViews.arenaCue(previous,h.view());
+                switch(cue){
+                    case HIT -> hitUntil=Math.max(hitUntil,now+180);
+                    case KILL,HEADSHOT -> {
+                        killUntil=now+320;hitUntil=killUntil;
+                        if(fresh.stream().noneMatch(n->n.key().equalsIgnoreCase("elimination")||n.key().equalsIgnoreCase("headshot")||n.key().equalsIgnoreCase("medal:headshot"))){
+                            notices=List.of(new MilitaryCombatEvents.Notice(mc.player.getUUID(),"elimination",0));
+                            noticeUntil=now+2200;
+                        }
+                    }
+                    case DEATH,RESPAWN -> {hitUntil=killUntil=0;notices=List.of();noticeUntil=0;}
+                    default -> {}
+                }
+                if(mc.screen==null&&!mc.options.hideGui)playArenaCue(mc,cue);
+            }else{
                 if(h.view().notices().stream().anyMatch(n->n.key().equals("hit")))hitUntil=now+180;
                 if(h.view().notices().stream().anyMatch(n->n.key().equals("elimination")||n.key().equals("headshot"))){
                     killUntil=now+320;hitUntil=killUntil;
                 }
-                var fresh=h.view().notices().stream().filter(n->!n.key().equals("hit")).toList();if(!fresh.isEmpty()){notices=fresh;noticeUntil=now+2200;}
             }
         }
         if(now-receivedAt>2000||mc.options.hideGui||mc.screen!=null)return;
@@ -70,6 +91,19 @@ public final class MilitaryHudRenderer {
             if(boardOpenedAt<0)boardOpenedAt=now;
             scoreboard(g,v,mc.player.getUUID(),(now-boardOpenedAt)/2500);
         }else boardOpenedAt=-1;
+    }
+    // Local confirmation only, never broadcast or replay on every rendered frame.
+    // Reuse vanilla sounds and ordinary sound volume controls for the first pass.
+    private static void playArenaCue(Minecraft mc,HudMatchViews.ArenaCue cue){
+        if(mc.player==null)return;
+        switch(cue){
+            case HIT -> mc.player.playSound(SoundEvents.ARROW_HIT_PLAYER,.30f,1.25f);
+            case KILL -> mc.player.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP,.45f,.85f);
+            case HEADSHOT -> mc.player.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP,.48f,1.35f);
+            case DEATH -> mc.player.playSound(SoundEvents.SHIELD_BREAK,.25f,.75f);
+            case RESPAWN -> mc.player.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP,.22f,1.05f);
+            default -> {}
+        }
     }
     private void healthPanel(GuiGraphics g,HudMatchViews.View v,boolean down,boolean br){
         final int w=128,h=36;
