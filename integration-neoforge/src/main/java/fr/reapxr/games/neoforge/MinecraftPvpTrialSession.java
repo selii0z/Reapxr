@@ -131,7 +131,7 @@ public final class MinecraftPvpTrialSession implements MinecraftWorldPort.Arena,
             var entity=bots.entity(id,fighter).orElseThrow(()->new IOException("Missing bot"));
             if(!(entity instanceof MilitaryBotEntity bot)||bot.level()!=level||bot.isRemoved()
                     ||level.getEntity(fighter)!=bot||!bot.isAlive())throw new IOException("Invalid bot kit target");
-            TaCZBotWeapons.equip(bot,kit);
+            TaCZBotWeapons.equip(bot,kit,plan.settings().variant()!=MapRotation.Variant.BR);
         }
     }
     public void onStart(UUID id)throws IOException {

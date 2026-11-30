@@ -13,9 +13,16 @@ public final class MilitaryBotEntity extends PathfinderMob {
     public enum WeaponPose { CARRY, AIM, RELOAD }
     private static final EntityDataAccessor<Byte> WEAPON_POSE=SynchedEntityData.defineId(MilitaryBotEntity.class,EntityDataSerializers.BYTE);
     private boolean militaryActive;
+    // Server-owned, temporary reserve policy; never serialized or synchronized.
+    private fr.reapxr.games.core.ArenaBotAmmo arenaAmmo;
+    void configureArenaAmmo(int pack){arenaAmmo=pack>0?new fr.reapxr.games.core.ArenaBotAmmo(pack):null;}
+    int recoverArenaAmmo(TaCZBotWeapons.Ammo ammo){
+        return level().isClientSide||!militaryActive||arenaAmmo==null?0:
+            arenaAmmo.recover(tickCount,ammo.magazine(),ammo.reserve(),ammo.busy());
+    }
     private int aimUntil;
     public boolean militaryActive(){return militaryActive;}
-    public void militaryActive(boolean value){militaryActive=value;if(!value)clearWeaponPose();}
+    public void militaryActive(boolean value){militaryActive=value;if(!value){clearWeaponPose();if(arenaAmmo!=null)arenaAmmo.reset();}}
     @Override protected void defineSynchedData(SynchedEntityData.Builder builder){
         super.defineSynchedData(builder);builder.define(WEAPON_POSE,(byte)0);
     }

@@ -18,6 +18,16 @@ public final class BotBrainTest {
     }
     private static Site site(String id,SiteKind k,Pos p){return new Site(id,k,p,true);}
     public static void main(String[] args){
+        var supply=new ArenaBotAmmo(60);
+        ok(supply.recover(0,0,0,false)==0);
+        ok(supply.recover(59,0,0,false)==0);
+        ok(supply.recover(60,0,0,false)==60);
+        ok(supply.recover(61,0,60,false)==0);
+        ok(supply.recover(62,0,0,true)==0);
+        ok(supply.recover(100,0,0,false)==0);
+        supply.reset();ok(supply.recover(160,0,0,false)==0);
+        ok(supply.recover(220,0,0,false)==60);
+        reject(()->new ArenaBotAmmo(0));
         reject(()->new Pos(Double.NaN,0,0));reject(()->new Gas(O,-1,true));
         double previous=Double.POSITIVE_INFINITY;int reaction=Integer.MAX_VALUE;
         for(BotDifficulty d:BotDifficulty.values()){

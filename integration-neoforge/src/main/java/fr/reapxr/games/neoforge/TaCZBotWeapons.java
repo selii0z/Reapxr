@@ -17,6 +17,9 @@ public final class TaCZBotWeapons {
     /** Stage the authorized primary gun; use TaCZ's native finite dummy-ammo reserve.
      * Inventory-fed weapons require a separate item capability and are refused here. */
     public static void equip(MilitaryBotEntity bot,MatchLoadouts.Kit kit)throws IOException{
+        equip(bot,kit,false);
+    }
+    public static void equip(MilitaryBotEntity bot,MatchLoadouts.Kit kit,boolean arena)throws IOException{
         var staged=TaCZKitFactory.stage(kit,bot.registryAccess());
         ItemStack stack=staged.getFirst();IGun gun=IGun.getIGunOrNull(stack);
         if(gun==null||!kit.allows(gun.getGunId(stack).toString())||gun.useInventoryAmmo(stack))throw new IOException("Unsupported bot gun");
@@ -24,12 +27,26 @@ public final class TaCZBotWeapons {
         gun.setMaxDummyAmmoAmount(stack,reserve);gun.setDummyAmmoAmount(stack,reserve);
         if(!gun.useDummyAmmo(stack)||gun.getDummyAmmoAmount(stack)!=reserve)throw new IOException("Bot reserve creation failed");
         suspend(bot);bot.setItemSlot(EquipmentSlot.MAINHAND,stack);bot.setDropChance(EquipmentSlot.MAINHAND,0);
+        bot.configureArenaAmmo(arena?reserve:0);
         IGunOperator.fromLivingEntity(bot).draw(bot::getMainHandItem);
     }
     public static Ammo ammo(MilitaryBotEntity bot)throws IOException{
         var stack=bot.getMainHandItem();var gun=IGun.getIGunOrNull(stack);if(gun==null||!gun.useDummyAmmo(stack))throw new IOException("Missing bot weapon");
         var op=IGunOperator.fromLivingEntity(bot);
         return new Ammo(gun.getCurrentAmmoCount(stack)+(gun.hasBulletInBarrel(stack)?1:0),gun.getDummyAmmoAmount(stack),op.getSynReloadState().getStateType().isReloading()||op.getSynIsBolting()||op.getSynDrawCoolDown()>0);
+    }
+    /** Supply only the existing authorized weapon's dummy reserve, never its
+     * magazine or a physical item. Called from authenticated server observation. */
+    static Ammo observeAmmo(MilitaryBotEntity bot)throws IOException{
+        var a=ammo(bot);
+        int pack=bot.recoverArenaAmmo(a);
+        if(pack==0)return a;
+        var stack=bot.getMainHandItem();var gun=IGun.getIGunOrNull(stack);
+        if(gun==null||!gun.useDummyAmmo(stack)||a.magazine()!=0||a.reserve()!=0||a.busy())
+            throw new IOException("Unexpected arena supply state");
+        gun.setDummyAmmoAmount(stack,pack);
+        if(gun.getDummyAmmoAmount(stack)!=pack)throw new IOException("Arena bot supply refused");
+        return ammo(bot);
     }
     public static void fire(MilitaryBotEntity bot,LivingEntity target,double error)throws IOException{
         if(!bot.militaryActive()||!target.isAlive()||bot.level()!=target.level()||!bot.hasLineOfSight(target)||!Double.isFinite(error)||error<1||error>14)return;
