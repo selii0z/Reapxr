@@ -82,6 +82,26 @@ public final class BotBrainTest {
         hurt.t=16;hurt.ammo=2;ok(retreat.decide(hurt.get()).action()==RELOAD);
         hurt.t=17;hurt.hp=65;hurt.ammo=30;hurt.sites=List.of(site("return",PATROL,O));
         ok(retreat.decide(hurt.get()).site().orElseThrow().equals("return"));
+        // A rejected or obstructed remembered retreat must not freeze the bot.
+        var blocked=brain(Personality.PRUDENT,BotDifficulty.NORMAL);var stuck=new Frame();
+        stuck.hp=20;stuck.enemies=List.of(new Enemy(ENEMY,FAR,true));
+        stuck.sites=List.of(site("blocked",COVER,new Pos(-6,0,0)));
+        ok(blocked.decide(stuck.get()).site().orElseThrow().equals("blocked"));
+        stuck.t=30;stuck.enemies=List.of();stuck.sites=List.of(site("escape",PATROL,FAR));
+        ok(blocked.decide(stuck.get()).site().orElseThrow().equals("escape"));
+        // Recovery duration begins after arrival, not at the first retreat decision.
+        var resting=brain(Personality.PRUDENT,BotDifficulty.NORMAL);var shelter=new Frame();
+        shelter.hp=20;shelter.enemies=List.of(new Enemy(ENEMY,FAR,true));shelter.sites=List.of(site("safe",COVER,new Pos(-6,0,0)));
+        ok(resting.decide(shelter.get()).action()==MOVE);
+        shelter.t=50;shelter.pos=new Pos(-6,0,0);shelter.enemies=List.of();shelter.sites=List.of(site("return",PATROL,O));
+        ok(resting.decide(shelter.get()).action()==WAIT);
+        shelter.t=120;ok(resting.decide(shelter.get()).action()==WAIT);
+        shelter.t=190;ok(resting.decide(shelter.get()).site().orElseThrow().equals("return"));
+        var searching=brain(Personality.AGGRESSIF,BotDifficulty.NORMAL);var chase=new Frame();
+        chase.enemies=List.of(new Enemy(ENEMY,FAR,true));searching.decide(chase.get());
+        chase.t=1;chase.enemies=List.of();ok(searching.decide(chase.get()).destination().orElseThrow().equals(FAR));
+        chase.t=31;chase.sites=List.of(site("alternate",PATROL,new Pos(-8,0,0)));
+        ok(searching.decide(chase.get()).site().orElseThrow().equals("alternate"));
         Frame f=new Frame();f.allies=List.of(new Ally(ALLY,NEAR,false));f.enemies=List.of(new Enemy(ALLY,NEAR,true));reject(f::get);f.enemies=List.of();f.allies=List.of();
         f.ammo=0;ok(brain(Personality.PRUDENT,BotDifficulty.NORMAL).decide(f.get()).action()==RELOAD);
         f.ammo=30;f.hp=20;f.sites=List.of(site("cover",COVER,FAR));ok(brain(Personality.AGGRESSIF,BotDifficulty.NORMAL).decide(f.get()).site().orElseThrow().equals("cover"));

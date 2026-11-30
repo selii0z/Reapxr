@@ -56,7 +56,16 @@ public final class BotBrain {
     private final Personality personality;private final Tuning tuning;private final RandomGenerator rng;
     private UUID tracking;private long acquiredAt,lastSeen=-1,lastTick=-1;private Pos lastKnown;
     private String patrolTarget;private long patrolUntil;
-    private Pos retreatDestination;private long retreatUntil;
+    private Pos retreatDestination,retreatProgress;
+    private long retreatUntil,retreatCheckedAt,retreatRetryAt;
+    private boolean retreatArrived;
+    private Pos pursuitProgress;
+    private long pursuitCheckedAt;
+    private void clearRetreat(){retreatDestination=null;retreatProgress=null;retreatArrived=false;}
+    private void startRetreat(Perception p,Pos dest){
+        retreatDestination=dest;retreatProgress=p.pos;retreatCheckedAt=p.tick;
+        retreatUntil=p.tick+100;retreatArrived=false;
+    }
     // Small bounded history prevents the nearest two points becoming a permanent loop.
     private final ArrayDeque<String> recentPatrol=new ArrayDeque<>();
     private void rememberPatrol(String id){
@@ -74,9 +83,9 @@ public final class BotBrain {
         return locked.isPresent()?locked:visible.stream().min(Comparator.comparingDouble(e->p.pos.distance(e.pos)));}
     public Decision decide(Perception p){
         if(p.tick<lastTick)throw new IllegalArgumentException("out of order perception");lastTick=p.tick;
-        if(p.life!=Life.ALIVE){tracking=null;lastKnown=null;lastSeen=-1;patrolTarget=null;recentPatrol.clear();retreatDestination=null;retreatUntil=0;return p.life==Life.DOWNED&&p.mode==Mode.ROYALE&&p.selfRevive&&!p.busy?action(Action.SELF_REVIVE,"self revive"):action(Action.WAIT,"inactive/downed");}
+        if(p.life!=Life.ALIVE){tracking=null;lastKnown=null;lastSeen=-1;patrolTarget=null;recentPatrol.clear();clearRetreat();retreatUntil=retreatRetryAt=0;pursuitProgress=null;return p.life==Life.DOWNED&&p.mode==Mode.ROYALE&&p.selfRevive&&!p.busy?action(Action.SELF_REVIVE,"self revive"):action(Action.WAIT,"inactive/downed");}
         var enemy=threat(p);if(enemy.isPresent()){
-            Enemy e=enemy.get();if(!e.id.equals(tracking)||lastSeen<0||p.tick-lastSeen>20){tracking=e.id;acquiredAt=p.tick;}lastSeen=p.tick;lastKnown=e.pos;
+            Enemy e=enemy.get();if(!e.id.equals(tracking)||lastSeen<0||p.tick-lastSeen>20){tracking=e.id;acquiredAt=p.tick;}lastSeen=p.tick;lastKnown=e.pos;pursuitProgress=null;
         }else tracking=null;
         if(p.busy)return action(Action.WAIT,"action in progress");
         if(p.mode==Mode.ROYALE&&p.gas.isPresent()){
@@ -85,20 +94,30 @@ public final class BotBrain {
             }
         }
         if(p.mode==Mode.DEATHMATCH&&retreatDestination!=null){
+            double distance=p.pos.distance(retreatDestination);
             if(p.tick>=retreatUntil||p.hp*100L>=p.maxHp*60L){
-                retreatDestination=null;
+                clearRetreat();retreatRetryAt=p.tick+20;
+            }else if(retreatArrived&&enemy.isPresent()){
+                // The old shelter is exposed again: fight or find a new route.
+                clearRetreat();
+            }else if(distance>2&&!retreatArrived){
+                if(p.tick-retreatCheckedAt>=30&&p.pos.horizontal(retreatProgress)<.75){
+                    clearRetreat();retreatRetryAt=p.tick+40;
+                }else{
+                    if(p.tick-retreatCheckedAt>=30){retreatProgress=p.pos;retreatCheckedAt=p.tick;}
+                    // Keep the original route rather than switching cover every tick.
+                    return move(retreatDestination,"complete cover retreat");
+                }
             }else if(enemy.isEmpty()){
-                if(p.pos.distance(retreatDestination)>2)return move(retreatDestination,"complete cover retreat");
+                if(!retreatArrived){retreatArrived=true;retreatUntil=p.tick+140;}
                 if(!p.weaponBusy&&p.ammo<5&&p.reserve>0)return action(Action.RELOAD,"reload in cover");
                 return action(Action.WAIT,"recover in cover");
-            }
+            }else clearRetreat();
         }
-        if(p.hp*100L/p.maxHp<35||p.recentlyHit&&personality==Personality.PRUDENT){
+        if((p.mode!=Mode.DEATHMATCH||p.tick>=retreatRetryAt)&&(p.hp*100L/p.maxHp<35||p.recentlyHit&&personality==Personality.PRUDENT)){
             var cover=closest(p,SiteKind.COVER);
             if(cover.isPresent()&&p.pos.distance(cover.get().pos)>2){
-                if(p.mode==Mode.DEATHMATCH&&retreatDestination==null){
-                    retreatDestination=cover.get().pos;retreatUntil=p.tick+100;
-                }
+                if(p.mode==Mode.DEATHMATCH)startRetreat(p,cover.get().pos);
                 return site(cover.get(),p.pos);
             }
         }
@@ -113,7 +132,7 @@ public final class BotBrain {
             if(enemy.isEmpty()&&p.armor<=100&&p.plates>0)return action(Action.PLATE,"restore armor");
         }
         if(enemy.isPresent()&&p.ammo>0){Enemy e=enemy.get();if(!p.weaponBusy&&e.clearShot&&p.tick-acquiredAt>=tuning.reactionTicks){double error=tuning.minAimError+rng.nextDouble()*(tuning.maxAimError-tuning.minAimError);return new Decision(Action.FIRE,Optional.of(e.id),Optional.empty(),Optional.empty(),error,"visible target");}
-            if(personality!=Personality.AGGRESSIF||!e.clearShot){var cover=closest(p,SiteKind.COVER);if(cover.isPresent()&&p.pos.distance(cover.get().pos)>2)return site(cover.get(),p.pos);}
+            if((p.mode!=Mode.DEATHMATCH||p.tick>=retreatRetryAt)&&(personality!=Personality.AGGRESSIF||!e.clearShot)){var cover=closest(p,SiteKind.COVER);if(cover.isPresent()&&p.pos.distance(cover.get().pos)>2)return site(cover.get(),p.pos);}
             return action(Action.WAIT,"observe visible opponent");
         }
         if(p.mode==Mode.DOMINATION){var objective=closest(p,personality==Personality.SOUTIEN?SiteKind.DEFEND:SiteKind.CAPTURE);if(objective.isEmpty())objective=closest(p,personality==Personality.SOUTIEN?SiteKind.CAPTURE:SiteKind.DEFEND);if(objective.isPresent())return site(objective.get(),p.pos);}
@@ -132,7 +151,16 @@ public final class BotBrain {
             }
         }
         // Investigate only a remembered observation, never shoot a hidden target. Adapter must validate path.
-        if(lastKnown!=null&&p.tick-lastSeen<=tuning.memoryTicks&&personality==Personality.AGGRESSIF&&safe(p,lastKnown)&&p.pos.distance(lastKnown)>2)return move(lastKnown,"last observed position");
+        if(lastKnown!=null&&p.tick-lastSeen<=tuning.memoryTicks&&personality==Personality.AGGRESSIF&&safe(p,lastKnown)&&p.pos.distance(lastKnown)>2){
+            if(p.mode!=Mode.DEATHMATCH)return move(lastKnown,"last observed position");
+            if(pursuitProgress==null){pursuitProgress=p.pos;pursuitCheckedAt=p.tick;}
+            if(p.tick-pursuitCheckedAt>=30&&p.pos.horizontal(pursuitProgress)<.75){
+                lastKnown=null;pursuitProgress=null;
+            }else{
+                if(p.tick-pursuitCheckedAt>=30){pursuitProgress=p.pos;pursuitCheckedAt=p.tick;}
+                return move(lastKnown,"last observed position");
+            }
+        }
         var patrol=p.sites.stream().filter(s->s.kind==SiteKind.PATROL&&s.available&&safe(p,s.pos)&&p.pos.distance(s.pos)>2).toList();
         var retained=patrol.stream().filter(s->s.id.equals(patrolTarget)&&p.tick<patrolUntil).findFirst();
         if(retained.isPresent())return site(retained.get(),p.pos);
