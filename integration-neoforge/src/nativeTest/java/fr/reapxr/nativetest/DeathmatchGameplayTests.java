@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicReference;
 @GameTestHolder("reapxr_native_tests")
 @PrefixGameTestTemplate(false)
 public final class DeathmatchGameplayTests {
-    @GameTest(template="empty",timeoutTicks=2400)
+    @GameTest(template="empty",timeoutTicks=3000)
     public static void realBotCombat(GameTestHelper test){
         // The other scenarios use the same disposable Nether and finish by tick 1600.
         test.runAfterDelay(1750,()->{
@@ -64,6 +64,10 @@ public final class DeathmatchGameplayTests {
         final MilitaryMatchController controller;
         final TaCZNativeHooks hooks;
         MilitaryBotEntity bot;
+        UUID skirmish,firstBot,secondBot;
+        int skirmishTicks;
+        boolean skirmishPlaced;
+        UUID eliminatedBot;
         net.minecraft.world.phys.Vec3 startPos;
         int magazine,steps,initialDeaths;
         boolean moved,shot,hit,dead,respawned,registered,closed,duel;
@@ -153,11 +157,10 @@ public final class DeathmatchGameplayTests {
                         if(view.deaths()>initialDeaths)dead=true;
                         if(dead&&view.health()>0&&!player.isSpectator())respawned=true;
                         if(moved&&shot&&hit&&dead&&respawned){
-                            close();
-                            test.assertTrue(player.serverLevel()==origin&&player.position().distanceToSqr(originPos)<.01
-                                &&player.getInventory().getItem(7).is(Items.EMERALD)&&player.getInventory().getItem(7).getCount()==17
-                                &&!snapshots.hasPending(id),"Real combat recovery failed");
-                            test.succeed();return;
+                            controller.recover();
+                            verifyRestored();
+                            test.assertTrue(bot.isRemoved(),"Duel left an orphan bot");
+                            launchSkirmish();return;
                         }
                     }
                     if(steps>=350){
@@ -172,6 +175,71 @@ public final class DeathmatchGameplayTests {
                 }catch(IOException|RuntimeException|AssertionError failure){
                     try{close();}catch(IOException cleanup){failure.addSuppressed(cleanup);}
                     throw new IllegalStateException("Real bot combat at tick "+steps+": "+failure,failure);
+                }
+            });
+        }
+        void verifyRestored(){
+            test.assertTrue(player.serverLevel()==origin&&player.position().distanceToSqr(originPos)<.01
+                &&player.getInventory().getItem(7).is(Items.EMERALD)&&player.getInventory().getItem(7).getCount()==17
+                &&!snapshots.hasPending(id),"Real combat recovery failed");
+        }
+        void launchSkirmish()throws IOException{
+            firstBot=UUID.randomUUID();secondBot=UUID.randomUUID();
+            var rules=new ArenaMatch.Rules(ArenaMatch.Variant.INDIVIDUAL,30,12000,100,false,100);
+            var settings=new GamesLobby.Settings(MapRotation.Variant.INDIVIDUAL,GamesLobby.Preset.CUSTOM,3,0,
+                BotDifficulty.ELITE,true,rules,Set.of(),false,false,false);
+            skirmish=controller.launch(new GamesLobby.Plan(settings,Set.of(id),List.of(
+                new ArenaMatch.Fighter(id,null,false),new ArenaMatch.Fighter(firstBot,null,true),
+                new ArenaMatch.Fighter(secondBot,null,true)),List.of(),false,map.id()));
+            nextSkirmish();
+        }
+        void nextSkirmish(){
+            test.runAfterDelay(1,()->{
+                try{
+                    controller.tick();skirmishTicks++;
+                    if(controller.faulty()||controller.active().isEmpty())throw new IOException("Skirmish terminated");
+                    if(!skirmishPlaced&&controller.active().orElseThrow().phase()==GameCoordinator.Phase.RUNNING){
+                        var a=(MilitaryBotEntity)level.getEntity(firstBot);
+                        var b=(MilitaryBotEntity)level.getEntity(secondBot);
+                        if(a==null||b==null||!a.militaryActive()||!b.militaryActive())throw new IOException("Missing skirmish bots");
+                        var p=map.spawns().getFirst();
+                        a.moveTo(p.x()+.5,p.y(),p.z()+.5,0,0);
+                        b.moveTo(p.x()+.5,p.y(),p.z()+4.5,0,0);
+                        a.getNavigation().stop();b.getNavigation().stop();
+                        if(!player.teleportTo(level,p.x()+7.5,p.y(),p.z()+.5,Set.of(),0,0))
+                            throw new IOException("Could not place skirmish observer");
+                        if(!a.hasLineOfSight(b)||a.hasLineOfSight(player))throw new IOException("Invalid skirmish fixture");
+                        skirmishPlaced=true;
+                    }
+                    if(skirmishPlaced){
+                        var view=controller.hud(id).orElseThrow().view();
+                        // Require a genuine bot-vs-bot elimination credited to the
+                        // attacker, followed by physical respawn of the victim.
+                        for(var entry:view.feed()){
+                            if((entry.attacker().equals(firstBot)&&entry.victim().equals(secondBot)
+                                ||entry.attacker().equals(secondBot)&&entry.victim().equals(firstBot))
+                                &&entry.gun()!=null&&eliminatedBot==null)eliminatedBot=entry.victim();
+                        }
+                        if(eliminatedBot!=null){
+                            var victim=eliminatedBot;
+                            var attacker=victim.equals(firstBot)?secondBot:firstBot;
+                            var row=view.scoreboard().stream().filter(r->r.id().equals(attacker)).findFirst().orElseThrow();
+                            var member=controller.physicalRoster(skirmish).stream().filter(m->m.fighter().equals(victim)).findFirst().orElseThrow();
+                            var entity=level.getEntity(victim);
+                            if(row.kills()>0&&member.active()&&entity instanceof MilitaryBotEntity respawned
+                                &&respawned.militaryActive()&&!respawned.isInvisible()&&TaCZBotWeapons.ammo(respawned).magazine()>0){
+                                close();verifyRestored();
+                                test.assertTrue(level.getEntity(firstBot)==null&&level.getEntity(secondBot)==null,"Skirmish left residual bots");
+                                test.succeed();return;
+                            }
+                        }
+                    }
+                    if(skirmishTicks>=350)throw new IOException("Skirmish did not complete: placed="+skirmishPlaced+", eliminated="+eliminatedBot
+                        +", scoreboard="+controller.hud(id).orElseThrow().view().scoreboard());
+                    nextSkirmish();
+                }catch(IOException|RuntimeException|AssertionError failure){
+                    try{close();}catch(IOException cleanup){failure.addSuppressed(cleanup);}
+                    throw new IllegalStateException("Real bot skirmish at tick "+skirmishTicks+": "+failure,failure);
                 }
             });
         }
