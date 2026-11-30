@@ -107,6 +107,21 @@ public final class BotBrainTest {
         ok(resting.decide(shelter.get()).action()==WAIT);
         shelter.t=120;ok(resting.decide(shelter.get()).action()==WAIT);
         shelter.t=190;ok(resting.decide(shelter.get()).site().orElseThrow().equals("return"));
+        // A wounded bot interrupted at close range must face the attacker,
+        // not start a fresh retreat on each decision.
+        var cornered=brain(Personality.PRUDENT,BotDifficulty.ELITE);var ambush=new Frame();
+        ambush.hp=25;ambush.enemies=List.of(new Enemy(ENEMY,FAR,true));
+        ambush.sites=List.of(site("shelter",COVER,new Pos(-6,0,0)));
+        ok(cornered.decide(ambush.get()).action()==MOVE);
+        ambush.t=5;ambush.enemies=List.of(new Enemy(ENEMY,new Pos(3,0,0),true));
+        ok(cornered.decide(ambush.get()).action()==FIRE);
+        ambush.t=6;ambush.enemies=List.of(new Enemy(ENEMY,FAR,true));
+        ok(cornered.decide(ambush.get()).action()==FIRE);
+        ambush.t=105;ok(cornered.decide(ambush.get()).action()==MOVE);
+        var fresh=brain(Personality.PRUDENT,BotDifficulty.ELITE);ambush.t=0;
+        ambush.enemies=List.of(new Enemy(ENEMY,NEAR,true));
+        ok(fresh.decide(ambush.get()).action()==WAIT);
+        ambush.t=4;ok(fresh.decide(ambush.get()).action()==FIRE);
         var searching=brain(Personality.AGGRESSIF,BotDifficulty.NORMAL);var chase=new Frame();
         chase.enemies=List.of(new Enemy(ENEMY,FAR,true));searching.decide(chase.get());
         chase.t=1;chase.enemies=List.of();ok(searching.decide(chase.get()).destination().orElseThrow().equals(FAR));

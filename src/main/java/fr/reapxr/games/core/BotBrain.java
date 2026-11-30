@@ -103,13 +103,20 @@ public final class BotBrain {
                 var safeSite=closest(p,SiteKind.GAS_SAFE);return safeSite.map(s->site(s,p.pos)).orElseGet(()->action(Action.WAIT,"no validated safe route"));
             }
         }
+        // In a close, visible encounter, do not repeatedly turn away from a
+        // pursuer while wounded. Fight back if the current magazine allows it.
+        boolean closeFight=p.mode==Mode.DEATHMATCH&&p.ammo>0&&enemy
+            .filter(e->e.clearShot&&p.pos.distance(e.pos)<=6).isPresent();
+        if(closeFight&&retreatDestination!=null){
+            clearRetreat();retreatRetryAt=p.tick+100;
+        }
         if(p.mode==Mode.DEATHMATCH&&retreatDestination!=null){
             double distance=p.pos.distance(retreatDestination);
             if(p.tick>=retreatUntil||p.hp*100L>=p.maxHp*60L){
                 clearRetreat();retreatRetryAt=p.tick+20;
             }else if(retreatArrived&&enemy.isPresent()){
                 // The old shelter is exposed again: fight or find a new route.
-                clearRetreat();
+                clearRetreat();retreatRetryAt=p.tick+100;
             }else if(distance>2&&!retreatArrived){
                 if(p.tick-retreatCheckedAt>=30&&p.pos.horizontal(retreatProgress)<.75){
                     clearRetreat();retreatRetryAt=p.tick+40;
@@ -122,9 +129,9 @@ public final class BotBrain {
                 if(!retreatArrived){retreatArrived=true;retreatUntil=p.tick+140;}
                 if(!p.weaponBusy&&p.ammo<5&&p.reserve>0)return action(Action.RELOAD,"reload in cover");
                 return action(Action.WAIT,"recover in cover");
-            }else clearRetreat();
+            }else {clearRetreat();retreatRetryAt=p.tick+100;}
         }
-        if((p.mode!=Mode.DEATHMATCH||p.tick>=retreatRetryAt)&&(p.hp*100L/p.maxHp<35||p.recentlyHit&&personality==Personality.PRUDENT)){
+        if(!closeFight&&(p.mode!=Mode.DEATHMATCH||p.tick>=retreatRetryAt)&&(p.hp*100L/p.maxHp<35||p.recentlyHit&&personality==Personality.PRUDENT)){
             var cover=closest(p,SiteKind.COVER);
             if(cover.isPresent()&&p.pos.distance(cover.get().pos)>2){
                 if(p.mode==Mode.DEATHMATCH)startRetreat(p,cover.get().pos);
@@ -142,7 +149,7 @@ public final class BotBrain {
             if(enemy.isEmpty()&&p.armor<=100&&p.plates>0)return action(Action.PLATE,"restore armor");
         }
         if(enemy.isPresent()&&p.ammo>0){Enemy e=enemy.get();if(!p.weaponBusy&&e.clearShot&&p.tick-acquiredAt>=tuning.reactionTicks){double error=tuning.minAimError+rng.nextDouble()*(tuning.maxAimError-tuning.minAimError);return new Decision(Action.FIRE,Optional.of(e.id),Optional.empty(),Optional.empty(),error,"visible target");}
-            if((p.mode!=Mode.DEATHMATCH||p.tick>=retreatRetryAt)&&(personality!=Personality.AGGRESSIF||!e.clearShot)){var cover=closest(p,SiteKind.COVER);if(cover.isPresent()&&p.pos.distance(cover.get().pos)>2)return site(cover.get(),p.pos);}
+            if(!closeFight&&(p.mode!=Mode.DEATHMATCH||p.tick>=retreatRetryAt)&&(personality!=Personality.AGGRESSIF||!e.clearShot)){var cover=closest(p,SiteKind.COVER);if(cover.isPresent()&&p.pos.distance(cover.get().pos)>2)return site(cover.get(),p.pos);}
             return action(Action.WAIT,"observe visible opponent");
         }
         if(p.mode==Mode.DOMINATION){

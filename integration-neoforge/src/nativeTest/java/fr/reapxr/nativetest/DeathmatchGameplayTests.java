@@ -252,9 +252,12 @@ public final class DeathmatchGameplayTests {
                                     +" ammo="+TaCZBotWeapons.ammo(mob));
                             else details.add(fighter+" missing entity; life="+life);
                         }
+                        // GameTest writes the exception into a book with a 1024-character
+                        // page limit. Keep the full diagnostics in the server log instead.
+                        System.getLogger(DeathmatchGameplayTests.class.getName()).log(System.Logger.Level.ERROR,
+                            "Skirmish diagnostics: "+details+", scoreboard="+controller.hud(id).orElseThrow().view().scoreboard());
                         throw new IOException("Skirmish did not complete: placed="+skirmishPlaced+", eliminated="+eliminatedBot
-                            +", eliminatedAt="+eliminatedAt+", elapsed="+skirmishTicks+", "+details
-                            +", scoreboard="+controller.hud(id).orElseThrow().view().scoreboard());
+                            +", eliminatedAt="+eliminatedAt+", elapsed="+skirmishTicks+"; see server diagnostics");
                     }
                     nextSkirmish();
                 }catch(IOException|RuntimeException|AssertionError failure){
