@@ -34,7 +34,9 @@ public final class TaCZBotWeapons {
     public static void fire(MilitaryBotEntity bot,LivingEntity target,double error)throws IOException{
         if(!bot.militaryActive()||!target.isAlive()||bot.level()!=target.level()||!bot.hasLineOfSight(target)||!Double.isFinite(error)||error<1||error>14)return;
         // Friendly/arena membership must already be revalidated by MinecraftBotWorld.
-        var op=IGunOperator.fromLivingEntity(bot);var a=ammo(bot);if(a.busy()||a.magazine()==0||op.getSynShootCoolDown()>0)return;
+        var op=IGunOperator.fromLivingEntity(bot);var a=ammo(bot);if(a.busy()||a.magazine()==0)return;
+        bot.showAim();
+        if(op.getSynShootCoolDown()>0)return;
         // Track the body smoothly; random spread applies to the actual virtual shot,
         // not to the rendered head direction every time the scheduler runs.
         var delta=target.position().add(0,target.getBbHeight()*.65,0).subtract(bot.getEyePosition());
@@ -54,6 +56,7 @@ public final class TaCZBotWeapons {
         if(!a.busy()&&a.reserve()>0&&op.getSynShootCoolDown()<=0)op.reload();
     }
     public static void suspend(MilitaryBotEntity bot){
+        bot.clearWeaponPose();
         var op=IGunOperator.fromLivingEntity(bot);if(op.getSynReloadState().getStateType().isReloading())op.cancelReload();op.aim(false);
     }
 }

@@ -18,6 +18,13 @@ public final class MilitaryEntityTests {
         helper.assertTrue(!bot.militaryActive()&&bot.getMaxHealth()==20
             &&bot.getAttributeValue(Attributes.MOVEMENT_SPEED)>0,"Missing avatar defaults");
         helper.assertTrue(!bot.getType().canSerialize()&&!bot.getType().canSummon(),"Avatar must be temporary");
+        helper.assertTrue(bot.weaponPose()==fr.reapxr.games.neoforge.MilitaryBotEntity.WeaponPose.CARRY,"Default weapon pose");
+        bot.showAim();
+        helper.assertTrue(bot.weaponPose()==fr.reapxr.games.neoforge.MilitaryBotEntity.WeaponPose.CARRY,"Inactive avatar cannot aim");
+        bot.militaryActive(true);bot.showAim();
+        helper.assertTrue(bot.weaponPose()==fr.reapxr.games.neoforge.MilitaryBotEntity.WeaponPose.AIM,"Aim pose not synchronized");
+        bot.militaryActive(false);
+        helper.assertTrue(bot.weaponPose()==fr.reapxr.games.neoforge.MilitaryBotEntity.WeaponPose.CARRY,"Inactive pose not cleared");
         bot.discard();
         helper.succeed();
     }
