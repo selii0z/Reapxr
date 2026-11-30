@@ -29,7 +29,12 @@ public final class BotBrain {
     }
     public record Perception(UUID id,long tick,Mode mode,Life life,Pos pos,int hp,int maxHp,int armor,int plates,
                              int ammo,int reserve,boolean selfRevive,boolean busy,boolean recentlyHit,
-                             List<Enemy> enemies,List<Ally> allies,List<Site> sites,Optional<Gas> gas) {
+                             List<Enemy> enemies,List<Ally> allies,List<Site> sites,Optional<Gas> gas,boolean weaponBusy) {
+        public Perception(UUID id,long tick,Mode mode,Life life,Pos pos,int hp,int maxHp,int armor,int plates,
+                          int ammo,int reserve,boolean selfRevive,boolean busy,boolean recentlyHit,
+                          List<Enemy> enemies,List<Ally> allies,List<Site> sites,Optional<Gas> gas){
+            this(id,tick,mode,life,pos,hp,maxHp,armor,plates,ammo,reserve,selfRevive,busy,recentlyHit,enemies,allies,sites,gas,false);
+        }
         public Perception {
             Objects.requireNonNull(id);Objects.requireNonNull(mode);Objects.requireNonNull(life);Objects.requireNonNull(pos);
             if(tick<0||maxHp<=0||hp<0||hp>maxHp||armor<0||armor>150||plates<0||ammo<0||reserve<0)throw new IllegalArgumentException("state");
@@ -79,7 +84,7 @@ public final class BotBrain {
             }
         }
         if(p.hp*100L/p.maxHp<35||p.recentlyHit&&personality==Personality.PRUDENT){var cover=closest(p,SiteKind.COVER);if(cover.isPresent()&&p.pos.distance(cover.get().pos)>2)return site(cover.get(),p.pos);}
-        if(p.ammo==0&&p.reserve>0)return action(Action.RELOAD,"empty magazine");
+        if(p.ammo==0&&p.reserve>0&&!p.weaponBusy)return action(Action.RELOAD,"empty magazine");
         if(p.mode==Mode.ROYALE){
             var down=p.allies.stream().filter(a->a.downed&&safe(p,a.pos)).min(Comparator.comparingDouble(a->p.pos.distance(a.pos)));
             if(down.isPresent()&&(enemy.isEmpty()||personality==Personality.SOUTIEN&&p.pos.distance(down.get().pos)<=2)){
@@ -89,13 +94,13 @@ public final class BotBrain {
             }
             if(enemy.isEmpty()&&p.armor<=100&&p.plates>0)return action(Action.PLATE,"restore armor");
         }
-        if(enemy.isPresent()&&p.ammo>0){Enemy e=enemy.get();if(e.clearShot&&p.tick-acquiredAt>=tuning.reactionTicks){double error=tuning.minAimError+rng.nextDouble()*(tuning.maxAimError-tuning.minAimError);return new Decision(Action.FIRE,Optional.of(e.id),Optional.empty(),Optional.empty(),error,"visible target");}
+        if(enemy.isPresent()&&p.ammo>0){Enemy e=enemy.get();if(!p.weaponBusy&&e.clearShot&&p.tick-acquiredAt>=tuning.reactionTicks){double error=tuning.minAimError+rng.nextDouble()*(tuning.maxAimError-tuning.minAimError);return new Decision(Action.FIRE,Optional.of(e.id),Optional.empty(),Optional.empty(),error,"visible target");}
             if(personality!=Personality.AGGRESSIF||!e.clearShot){var cover=closest(p,SiteKind.COVER);if(cover.isPresent()&&p.pos.distance(cover.get().pos)>2)return site(cover.get(),p.pos);}
             return action(Action.WAIT,"observe visible opponent");
         }
         if(p.mode==Mode.DOMINATION){var objective=closest(p,personality==Personality.SOUTIEN?SiteKind.DEFEND:SiteKind.CAPTURE);if(objective.isEmpty())objective=closest(p,personality==Personality.SOUTIEN?SiteKind.CAPTURE:SiteKind.DEFEND);if(objective.isPresent())return site(objective.get(),p.pos);}
         if(p.mode==Mode.ROYALE){List<SiteKind> order=switch(personality){case BUTIN->List.of(SiteKind.LOOT,SiteKind.DROP,SiteKind.BUY,SiteKind.CONTRACT);case SOUTIEN->List.of(SiteKind.REGROUP,SiteKind.BUY,SiteKind.CONTRACT,SiteKind.LOOT,SiteKind.DROP);case AGGRESSIF->List.of(SiteKind.CONTRACT,SiteKind.DROP,SiteKind.LOOT,SiteKind.BUY);case PRUDENT,PRECISION->List.of(SiteKind.BUY,SiteKind.LOOT,SiteKind.CONTRACT,SiteKind.DROP);};for(var k:order){var s=closest(p,k);if(s.isPresent())return site(s.get(),p.pos);}}
-        if(p.ammo<p.reserve/4&&p.ammo<5&&p.reserve>0)return action(Action.RELOAD,"low magazine");
+        if(!p.weaponBusy&&p.ammo<p.reserve/4&&p.ammo<5&&p.reserve>0)return action(Action.RELOAD,"low magazine");
         // Visible opponents beyond the weapon's effective range are not invisible.
         // In arena modes, approach a supplied nearby patrol waypoint instead of
         // endlessly pacing the original spawn column. Never fire beyond the range.

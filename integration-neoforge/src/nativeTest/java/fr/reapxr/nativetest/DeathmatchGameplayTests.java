@@ -136,7 +136,9 @@ public final class DeathmatchGameplayTests {
                     if(!duel&&bot.position().distanceToSqr(startPos)>1)moved=true;
                     if(!duel&&steps>=120&&!moved)
                         throw new IOException("Patrol failed: position="+bot.position()+", LOS="+bot.hasLineOfSight(player)
-                            +", navigation done="+bot.getNavigation().isDone()+", ammo="+TaCZBotWeapons.ammo(bot));
+                            +", navigation done="+bot.getNavigation().isDone()+", ammo="+TaCZBotWeapons.ammo(bot)
+                            +", draw cooldown="+com.tacz.guns.api.entity.IGunOperator.fromLivingEntity(bot).getSynDrawCoolDown()
+                            +", bolt="+com.tacz.guns.api.entity.IGunOperator.fromLivingEntity(bot).getSynIsBolting());
                     // As soon as genuine patrol movement has been proven, exercise an
                     // unobstructed encounter. Do not demand movement while already firing.
                     if(!duel&&moved){

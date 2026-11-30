@@ -18,7 +18,11 @@ public final class BotMatchRuntime {
         default boolean placeRespawn(UUID session, UUID fighter, String candidate) throws IOException {return false;}
     }
     public record Senses(BotBrain.Pos position,int ammo,int reserve,boolean busy,boolean recentlyHit,
-                  List<BotBrain.Enemy> enemies,List<BotBrain.Ally> allies,List<BotBrain.Site> sites) {
+                  List<BotBrain.Enemy> enemies,List<BotBrain.Ally> allies,List<BotBrain.Site> sites,boolean weaponBusy) {
+        public Senses(BotBrain.Pos position,int ammo,int reserve,boolean busy,boolean recentlyHit,
+                      List<BotBrain.Enemy> enemies,List<BotBrain.Ally> allies,List<BotBrain.Site> sites){
+            this(position,ammo,reserve,busy,recentlyHit,enemies,allies,sites,false);
+        }
         public Senses {Objects.requireNonNull(position);if(ammo<0||reserve<0)throw new IllegalArgumentException("ammo");enemies=List.copyOf(enemies);allies=List.copyOf(allies);sites=List.copyOf(sites);}
     }
     public record LifeProjection(BotBrain.Life life,int health,int maxHealth,int armor) {
@@ -57,7 +61,7 @@ public final class BotMatchRuntime {
         var allies=s.allies.stream().filter(a->{var v=roster.get(a.id());return v!=null&&!id.equals(a.id())&&allies(state,v)&&v.life!=BotBrain.Life.INACTIVE;}).map(a->new BotBrain.Ally(a.id(),a.pos(),roster.get(a.id()).life==BotBrain.Life.DOWNED)).toList();
         var mode=royale!=null?BotBrain.Mode.ROYALE:arena.rules().objectives()>0?BotBrain.Mode.DOMINATION:BotBrain.Mode.DEATHMATCH;
         Optional<BotBrain.Gas> gas=Optional.empty();if(royale!=null){var g=royale.gas();var c=g.current();gas=Optional.of(new BotBrain.Gas(new BotBrain.Pos(c.center().x(),s.position.y(),c.center().z()),c.radius(),g.closing()||g.ticksRemaining()<200));}
-        return new BotBrain.Perception(id,tick,mode,state.life,s.position,state.hp,state.maxHp,state.armor,state.plates,s.ammo,s.reserve,state.self,s.busy,s.recentlyHit,enemies,allies,s.sites,gas);
+        return new BotBrain.Perception(id,tick,mode,state.life,s.position,state.hp,state.maxHp,state.armor,state.plates,s.ammo,s.reserve,state.self,s.busy,s.recentlyHit,enemies,allies,s.sites,gas,s.weaponBusy);
     }
     void projectLives() throws IOException {
         for(var e:states().entrySet())projectLife(e.getKey(),e.getValue());

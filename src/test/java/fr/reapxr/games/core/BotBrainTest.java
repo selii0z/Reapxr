@@ -61,6 +61,16 @@ public final class BotBrainTest {
         cycle.t++;cycle.pos=dSite.pos();ok(exploration.decide(cycle.get()).site().orElseThrow().equals("a"));
         cycle.t++;cycle.life=Life.INACTIVE;ok(exploration.decide(cycle.get()).action()==WAIT);
         cycle.t++;cycle.life=Life.ALIVE;cycle.pos=new Pos(9,0,0);ok(exploration.decide(cycle.get()).site().orElseThrow().equals("a"));
+        // A weapon animation must not freeze locomotion. A gameplay action still does.
+        var drawing=brain(Personality.AGGRESSIF,BotDifficulty.NORMAL);
+        var route=List.of(site("advance",PATROL,FAR));
+        ok(drawing.decide(new Perception(ID,0,Mode.DEATHMATCH,Life.ALIVE,O,100,100,0,0,30,60,false,false,false,List.of(),List.of(),route,Optional.empty(),true)).action()==MOVE);
+        ok(drawing.decide(new Perception(ID,1,Mode.DEATHMATCH,Life.ALIVE,O,100,100,0,0,0,60,false,false,false,List.of(),List.of(),route,Optional.empty(),true)).action()==MOVE);
+        var target=List.of(new Enemy(ENEMY,FAR,true));
+        ok(drawing.decide(new Perception(ID,2,Mode.DEATHMATCH,Life.ALIVE,O,100,100,0,0,30,60,false,false,false,target,List.of(),route,Optional.empty(),true)).action()==WAIT);
+        ok(drawing.decide(new Perception(ID,14,Mode.DEATHMATCH,Life.ALIVE,O,100,100,0,0,30,60,false,false,false,target,List.of(),route,Optional.empty(),true)).action()!=FIRE);
+        ok(drawing.decide(new Perception(ID,15,Mode.DEATHMATCH,Life.ALIVE,O,100,100,0,0,30,60,false,false,false,target,List.of(),route,Optional.empty(),false)).action()==FIRE);
+        ok(drawing.decide(new Perception(ID,16,Mode.DEATHMATCH,Life.ALIVE,O,100,100,0,0,30,60,false,true,false,List.of(),List.of(),route,Optional.empty(),false)).action()==WAIT);
         Frame f=new Frame();f.allies=List.of(new Ally(ALLY,NEAR,false));f.enemies=List.of(new Enemy(ALLY,NEAR,true));reject(f::get);f.enemies=List.of();f.allies=List.of();
         f.ammo=0;ok(brain(Personality.PRUDENT,BotDifficulty.NORMAL).decide(f.get()).action()==RELOAD);
         f.ammo=30;f.hp=20;f.sites=List.of(site("cover",COVER,FAR));ok(brain(Personality.AGGRESSIF,BotDifficulty.NORMAL).decide(f.get()).site().orElseThrow().equals("cover"));
