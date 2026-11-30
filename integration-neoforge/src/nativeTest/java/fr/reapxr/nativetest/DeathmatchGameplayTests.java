@@ -96,9 +96,8 @@ public final class DeathmatchGameplayTests {
                     new ArenaMatch.Fighter(botId,null,true)),List.of(),false,map.id()));
                 bot=(MilitaryBotEntity)level.getEntity(botId);
                 if(bot==null)throw new IOException("Missing native bot");
-                startPos=bot.position();
-                magazine=TaCZBotWeapons.ammo(bot).magazine();
-                initialDeaths=0;
+                // The kit is installed when the introduction transitions to RUNNING,
+                // not at launch. Never inspect TaCZ ammo before this transition.
                 next();
             }catch(IOException|RuntimeException failure){
                 try{close();}catch(IOException cleanup){failure.addSuppressed(cleanup);}
@@ -110,6 +109,17 @@ public final class DeathmatchGameplayTests {
                 try{
                     controller.tick();steps++;
                     if(controller.faulty()||controller.active().isEmpty())throw new IOException("Unexpected end of combat trial");
+                    if(startPos==null){
+                        if(controller.active().orElseThrow().phase()!=GameCoordinator.Phase.RUNNING){
+                            if(steps>20)throw new IOException("Introduction never completed");
+                            next();return;
+                        }
+                        if(!bot.militaryActive())throw new IOException("Bot did not become active");
+                        startPos=bot.position();
+                        magazine=TaCZBotWeapons.ammo(bot).magazine();
+                        if(magazine<=0)throw new IOException("Empty initial bot magazine");
+                        initialDeaths=controller.hud(id).orElseThrow().view().deaths();
+                    }
                     if(steps<=65&&bot.position().distanceToSqr(startPos)>1)moved=true;
                     // At first exercise natural patrol movement, then set a deterministic,
                     // unobstructed close-range encounter in the existing spawn lane.
@@ -135,7 +145,14 @@ public final class DeathmatchGameplayTests {
                             test.succeed();return;
                         }
                     }
-                    if(steps>=350)throw new IOException("Native gameplay incomplete: moved="+moved+", fired="+shot+", hit="+hit+", died="+dead+", respawned="+respawned);
+                    if(steps>=350){
+                        var view=controller.hud(id).orElseThrow().view();
+                        throw new IOException("Native gameplay incomplete: moved="+moved+", fired="+shot+", hit="+hit+", died="+dead+", respawned="+respawned
+                            +", bot position="+bot.position()+", player position="+player.position()
+                            +", distance="+bot.distanceTo(player)+", LOS="+bot.hasLineOfSight(player)
+                            +", ammo="+TaCZBotWeapons.ammo(bot)+", player HP="+view.health()+", deaths="+view.deaths()
+                            +", spectator="+player.isSpectator()+", navigation done="+bot.getNavigation().isDone());
+                    }
                     next();
                 }catch(IOException|RuntimeException|AssertionError failure){
                     try{close();}catch(IOException cleanup){failure.addSuppressed(cleanup);}

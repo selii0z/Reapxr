@@ -193,3 +193,7 @@ Les départs FFA utilisent un espacement maximal progressif au lieu de remplir l
 ### Alpha 5 — validation d'une vraie boucle de combat
 
 Ajout d'un GameTest natif différé après les autres scénarios. Il lance un FFA isolé, laisse le serveur faire ses vrais ticks (navigation, opérateur TaCZ, projectiles), observe le déplacement spontané, puis place un duel à courte distance dans un couloir libre. Le test exige une consommation réelle de munitions, des dégâts via les événements TaCZ, une élimination, une réapparition et la restauration de la survie. Aucun appel de dégâts synthétique. Le test est une nouvelle barrière CI : il peut révéler des défauts de l'IA ou du pont TaCZ. Il ne valide ni le rendu, ni un client réseau réel, ni les combats AllTheMons.
+
+### Alpha 5 — correction des scénarios de validation
+
+Le run 46320484782 a réussi le socle et 12 GameTests sur 13. Le nouveau test échouait en INTRO sur `Missing bot weapon`, car le scénario lisait les munitions avant la distribution des kits au passage RUNNING. L'observation commence maintenant uniquement après la transition et vérifie le chargeur initial. Le diagnostic d'échec inclut la position, la visibilité, les munitions, la santé et le mode spectateur. Le test Domination / Grande Domination reproduit désormais une mort, vérifie le passage spectateur, le délai de réapparition, le retour en aventure, le kit et la protection temporaire. Aucun critère du test de combat réel n'a été supprimé ; les nouveaux résultats restent à confirmer.

@@ -85,6 +85,24 @@ public final class DominationLifecycleTests {
                     test.assertTrue(controller.dominationObjectives(session).size()==count,"Wrong objective count");
                     test.assertTrue(level.getEntity(botId) instanceof MilitaryBotEntity,"Missing enemy bot");
                     var bot=(MilitaryBotEntity)level.getEntity(botId);
+                    // Reproduce the reported Domination spectator deadlock in the
+                    // native open arena, with an authenticated enemy and a real kit.
+                    var gun=com.tacz.guns.api.item.IGun.getIGunOrNull(bot.getMainHandItem());
+                    test.assertTrue(gun!=null,"Missing enemy gun");
+                    String gunId=gun.getGunId(bot.getMainHandItem()).toString();
+                    test.assertTrue(controller.hit(UUID.randomUUID(),botId,dimension,id,dimension,gunId,100,false,1)==100,
+                        "Domination lethal damage rejected");
+                    test.assertTrue(player.isSpectator()&&controller.hud(id).orElseThrow().view().health()==0,
+                        "Death did not enter respawn spectator");
+                    for(int i=0;i<59;i++)controller.tick();
+                    test.assertTrue(player.isSpectator(),"Premature Domination respawn");
+                    for(int i=0;i<45&&player.isSpectator();i++)controller.tick();
+                    test.assertTrue(!player.isSpectator()&&player.gameMode.getGameModeForPlayer()==GameType.ADVENTURE
+                        &&controller.hud(id).orElseThrow().view().health()==100,"Domination respawn failed");
+                    test.assertTrue(com.tacz.guns.api.item.IGun.getIGunOrNull(player.getMainHandItem())!=null,
+                        "Missing kit after respawn");
+                    test.assertTrue(controller.hit(UUID.randomUUID(),botId,dimension,id,dimension,gunId,100,false,2)==0,
+                        "Respawn protection failed");
                     var a=map.objectives().get("A").center();
                     // Move trusted test entities rather than forge client capture packets.
                     test.assertTrue(player.teleportTo(level,a.x()+.5,a.y(),a.z()+.5,Set.of(),0,0),"Objective teleport refused");
