@@ -34,6 +34,17 @@ public final class PvpTrialLayout {
         if (p.x()==min.x()||p.x()==max.x()||p.z()==min.z()||p.z()==max.z()) return Cell.WALL;
         if (map.chests().contains(p)) return Cell.LOOT;
         if (map.stations().contains(p)) return Cell.STATION;
+        // Domination: mirrored cover bands and four crate stacks outside the five
+        // objective circles. Three routes across each band stay open.
+        if(map.variants().contains(MapRotation.Variant.DOMINATION)){
+            int x=p.x()-min.x(),z=p.z()-min.z(),h=p.y()-min.y();
+            if(h<=3&&(x==22||x==41)&&((z>=8&&z<=19)||(z>=23&&z<=26)||(z>=38&&z<=41)||(z>=45&&z<=56)))
+                return Cell.WALL;
+            if(h<=3&&(z==22||z==41)&&((x>=7&&x<=17)||(x>=46&&x<=56)))
+                return Cell.WALL;
+            if(h<=2&&(stack(x,z,15,23)||stack(x,z,47,23)||stack(x,z,15,37)||stack(x,z,47,37)))
+                return Cell.CRATE;
+        }
         // Mixed industrial training arena: interrupted walls, cross routes, central
         // courtyard and crate stacks. Preserve the existing spawn grid and fixture lane.
         if(map.variants().contains(MapRotation.Variant.TEAM)){

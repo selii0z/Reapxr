@@ -30,10 +30,10 @@ public final class PvpTrialLayoutTest {
                 if(c==LOOT){check(map.chests().contains(p));loot++;}
                 if(c==STATION){check(map.stations().contains(p));stations++;}
                 if(c==OBJECTIVE)markers++;
-                if(c==CRATE){check(map.variants().contains(TEAM));crates++;}
-                if(c==WALL&&x>b.min().x()&&x<b.max().x()&&z>b.min().z()&&z<b.max().z()){check(map.variants().contains(TEAM));cover++;}
+                if(c==CRATE){check(!map.variants().contains(BR));crates++;}
+                if(c==WALL&&x>b.min().x()&&x<b.max().x()&&z>b.min().z()&&z<b.max().z()){check(!map.variants().contains(BR));cover++;}
             }
-            check(map.variants().contains(TEAM)?cover>0&&crates==48:cover==0&&crates==0);
+            check(map.variants().contains(TEAM)?cover>0&&crates==48:map.variants().contains(DOMINATION)?cover==324&&crates==32:cover==0&&crates==0);
             check(loot==map.chests().size());check(stations==map.stations().size());check(markers==map.objectives().size()*49);
             for(var p:map.spawns()){check(layout.cell(p)==AIR);check(layout.cell(new Block(p.x(),p.y()+1,p.z()))==AIR);}
             rejects(()->layout.cell(new Block(b.min().x()-1,b.min().y(),b.min().z())));
@@ -52,7 +52,7 @@ public final class PvpTrialLayoutTest {
                     rejects(()->layout.assign(new GamesLobby.Plan(p.settings(),Set.of(UUID.randomUUID()),p.arena(),p.royale(),false)));
                 }
             }
-            if(map.variants().contains(TEAM)) {
+            if(!map.variants().contains(BR)) {
                 // All standing cells and all 64 spawns must form one connected
                 // walkable ground-level component without requiring jumping.
                 var reachable=new HashSet<Block>();var queue=new ArrayDeque<Block>();
@@ -74,6 +74,26 @@ public final class PvpTrialLayoutTest {
                     if(layout.cell(new Block(x,y,z))==AIR&&layout.cell(new Block(x,y+1,z))==AIR)standing++;
                 }
                 check(reachable.size()==standing&&standing>=3500);
+                if(map.variants().contains(DOMINATION)){
+                    for(var zone:map.objectives().values()){
+                        var center=zone.center();
+                        for(int dx=-zone.radius();dx<=zone.radius();dx++)
+                            for(int dz=-zone.radius();dz<=zone.radius();dz++)
+                                if(dx*dx+dz*dz<=zone.radius()*zone.radius()){
+                                    var p=new Block(center.x()+dx,center.y(),center.z()+dz);
+                                    check(reachable.contains(p));
+                                }
+                        for(var dest:DominationBotSites.standingSlots(zone,new UUID(0,0)))
+                            check(reachable.contains(new Block((int)Math.floor(dest.x()),(int)dest.y(),(int)Math.floor(dest.z()))));
+                    }
+                    // Mirrored structural cover gives neither side an extra wall.
+                    for(int x=1;x<63;x++)for(int z=1;z<63;z++)
+                        check(layout.cell(new Block(b.min().x()+x,start.y(),z))==
+                              layout.cell(new Block(b.min().x()+63-x,start.y(),z)));
+                }
+            }
+            if(map.variants().contains(TEAM)){
+                var start=map.spawns().getFirst();
                 for(int x=26;x<=37;x++)for(int z=26;z<=37;z++)
                     check(layout.cell(new Block(b.min().x()+x,start.y(),b.min().z()+z))==AIR);
                 check(layout.cell(new Block(b.min().x()+8,start.y()+1,b.min().z()+5))==WALL);

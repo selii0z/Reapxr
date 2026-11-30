@@ -40,6 +40,16 @@ public final class PvpTrialTerrainTests {
                 helper.assertTrue(level.getBlockState(PvpTrialTerrain.pos(chest)).is(Blocks.GOLD_BLOCK),"Missing loot marker");
             for (var station:map.stations())
                 helper.assertTrue(level.getBlockState(PvpTrialTerrain.pos(station)).is(Blocks.EMERALD_BLOCK),"Missing station marker");
+            if(map.id().equals("trial-domination")){
+                var min=PvpTrialTerrain.pos(map.bounds().min());
+                helper.assertTrue(level.getBlockState(min.offset(22,1,10)).is(Blocks.STONE_BRICKS),"Missing domination wall");
+                helper.assertTrue(level.getBlockState(min.offset(15,1,23)).is(Blocks.DARK_OAK_PLANKS),"Missing domination crate");
+                for(var zone:map.objectives().values()){
+                    var center=PvpTrialTerrain.pos(zone.center());
+                    helper.assertTrue(level.getBlockState(center).isAir()&&level.getBlockState(center.above()).isAir()
+                        &&level.getBlockState(center.below()).is(Blocks.YELLOW_CONCRETE),"Obstructed domination objective");
+                }
+            }
             if(map.id().equals("trial-deathmatch")){
                 var min=PvpTrialTerrain.pos(map.bounds().min());
                 helper.assertTrue(level.getBlockState(min.offset(24,1,24)).is(Blocks.DARK_OAK_PLANKS),"Missing crate cover");
