@@ -152,7 +152,7 @@ public final class MilitaryHudRenderer {
     }
     private static String seconds(long ticks){long s=Math.max(0,ticks+19)/20;return String.format(Locale.ROOT,"%d:%02d",s/60,s%60);}
     private static String objectives(HudMatchViews.View v){var out=new StringJoiner(" ");for(int i=0;i<v.objectives().size();i++){var p=v.objectives().get(i);out.add((char)('A'+i)+":"+(p.contested()?"!":p.owner()==null?"-":p.owner().name().substring(0,1)));}return out.toString();}
-    private String name(UUID id,boolean bot){var c=Minecraft.getInstance().getConnection();var info=c==null?null:c.getPlayerInfo(id);return info==null?(bot?"Bot ":"")+id.toString().substring(0,6):info.getProfile().getName();}
+    private String name(UUID id,boolean bot){var c=Minecraft.getInstance().getConnection();var info=c==null?null:c.getPlayerInfo(id);return bot?HudMatchViews.botCallsign(id):info==null?id.toString().substring(0,6):info.getProfile().getName();}
     private HudProfiles.Pixel place(GuiGraphics g,HudMatchViews.View v,Element e,int w,int h){var p=profiles.view(v.mode()).get(e);return p==null?null:p.pixels(g.guiWidth(),g.guiHeight(),w,h);}
     private void panel(GuiGraphics g,HudMatchViews.View v,Element e,int w,int h,List<String> lines){
         var p=place(g,v,e,w,h);if(p==null||!p.visible())return;var font=Minecraft.getInstance().font;var pose=g.pose();pose.pushPose();try{pose.translate(p.x(),p.y(),0);pose.scale(p.width()/(float)w,p.height()/(float)h,1);int alpha=(int)(p.alpha()*220);MilitaryTheme.rounded(g,0,0,w,h,4,(alpha<<24)|0x24272B);int y=4;for(String line:lines){g.drawString(font,font.plainSubstrByWidth(line,w-8),4,y,((int)(p.alpha()*255)<<24)|0xEEEEEE,false);y+=11;}}finally{pose.popPose();}

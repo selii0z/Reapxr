@@ -77,7 +77,7 @@ public final class MinecraftPvpTrialSession implements MinecraftWorldPort.Arena,
             throw new IOException("Wrong trial plan");
         session=id;map=definition;plan=next;
         spawns=new MinecraftPvpTrialSpawns(level,maps,id,map,plan);
-        bots=new MinecraftPvpTrialBots(id,new MinecraftBotWorld(level,map.bounds(),bindingWrapper.apply(hooks.botBinding(id,map))));
+        bots=new MinecraftPvpTrialBots(id,new MinecraftBotWorld(level,map.bounds(),bindingWrapper.apply(hooks.botBinding(id,map)),next.settings().teamMatch()));
     }
     @Override public boolean legacyActive(){return hooks.legacyActive();}
     @Override public void prepare(GameCoordinator.Session current)throws IOException {

@@ -8,6 +8,13 @@ import static fr.reapxr.games.core.GameCoordinator.Mode;
  * Does not perform rendering or grant access to any action. */
 public final class HudMatchViews {
     private HudMatchViews(){}
+    /** Stable readable callsign, not a player's real identity. No enemy location data. */
+    public static String botCallsign(UUID id){
+        Objects.requireNonNull(id);
+        var names=List.of("Atlas","Viper","Ghost","Raven","Titan","Echo","Falcon","Wolf","Nova","Ranger","Orion","Hawk");
+        int hash=id.hashCode();
+        return names.get(Math.floorMod(hash,names.size()))+"-"+String.format(Locale.ROOT,"%04d",Math.floorMod(hash,10000));
+    }
     public record Ammo(String gun,int loaded,int reserve){public Ammo{Objects.requireNonNull(gun);if(loaded<0||reserve<0)throw new IllegalArgumentException("Ammo");}}
     public record Ally(UUID id,boolean bot,int health,int armor,int cash,boolean downed){}
     public record Marker(UUID id,double x,double z,boolean self,boolean downed){}

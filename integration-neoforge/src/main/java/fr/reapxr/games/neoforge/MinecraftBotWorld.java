@@ -2,6 +2,8 @@ package fr.reapxr.games.neoforge;
 
 import fr.reapxr.games.core.*;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.component.DyedItemColor;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.item.Items;
@@ -21,7 +23,7 @@ public final class MinecraftBotWorld implements BotEntityBridge.World<Pathfinder
         Optional<BotMatchRuntime.Senses> senses(PathfinderMob actor,long tick)throws IOException;
         boolean interact(PathfinderMob actor,String site)throws IOException;
     }
-    private final ServerLevel level;private final ArenaDefinition.Bounds bounds;private final Binding binding;
+    private final ServerLevel level;private final ArenaDefinition.Bounds bounds;private final Binding binding;private final boolean teamUniforms;
     private static final String TAG="reapxr.military_bot";
     private record Route(BlockPos target, double x, double z, int checkedAt){}
     private final Map<UUID,Route> routes=new HashMap<>();
@@ -37,7 +39,8 @@ public final class MinecraftBotWorld implements BotEntityBridge.World<Pathfinder
         return failures.containsKey(target);
     }
     private void resetRoute(PathfinderMob e){routes.remove(e.getUUID());rejected.remove(e.getUUID());}
-    public MinecraftBotWorld(ServerLevel level,ArenaDefinition.Bounds bounds,Binding binding){this.level=Objects.requireNonNull(level);this.bounds=Objects.requireNonNull(bounds);this.binding=Objects.requireNonNull(binding);}
+    public MinecraftBotWorld(ServerLevel level,ArenaDefinition.Bounds bounds,Binding binding){this(level,bounds,binding,false);}
+    public MinecraftBotWorld(ServerLevel level,ArenaDefinition.Bounds bounds,Binding binding,boolean teamUniforms){this.level=Objects.requireNonNull(level);this.bounds=Objects.requireNonNull(bounds);this.binding=Objects.requireNonNull(binding);this.teamUniforms=teamUniforms;}
     private boolean inside(BlockPos p){return bounds.contains(new ArenaDefinition.Block(p.getX(),p.getY(),p.getZ()))&&level.hasChunkAt(p);}
     private static String tag(UUID session){return "reapxr.session."+session;}
     @Override public PathfinderMob create(UUID session,UUID id,int team,BotBrain.Pos spawn)throws IOException{
@@ -46,9 +49,12 @@ public final class MinecraftBotWorld implements BotEntityBridge.World<Pathfinder
         var bot=Objects.requireNonNull(binding.newBot(level));
         if(bot.level()!=level||bot.isRemoved()||level.getEntity(bot.getUUID())!=null)throw new IOException("Factory must supply a new bot");
         bot.setUUID(id);bot.militaryActive(false);bot.addTag(TAG);bot.addTag(tag(session));bot.setPersistenceRequired();bot.setCanPickUpLoot(false);bot.setSilent(true);
-        // Temporary silhouette only, until the registered humanoid renderer and operator skins exist.
+        // Keep the existing equipment properties; only tint the leather vest in team arenas.
         bot.setItemSlot(EquipmentSlot.HEAD,new ItemStack(Items.IRON_HELMET));
-        bot.setItemSlot(EquipmentSlot.CHEST,new ItemStack(Items.LEATHER_CHESTPLATE));
+        var vest=new ItemStack(Items.LEATHER_CHESTPLATE);
+        if(teamUniforms&&(team==0||team==1))
+            vest.set(DataComponents.DYED_COLOR,new DyedItemColor(team==0?0x2868C4:0xB62D36,false));
+        bot.setItemSlot(EquipmentSlot.CHEST,vest);
         bot.setItemSlot(EquipmentSlot.LEGS,new ItemStack(Items.LEATHER_LEGGINGS));
         bot.setItemSlot(EquipmentSlot.FEET,new ItemStack(Items.LEATHER_BOOTS));
         for(var slot:EquipmentSlot.values())bot.setDropChance(slot,0f);
@@ -116,7 +122,7 @@ public final class MinecraftBotWorld implements BotEntityBridge.World<Pathfinder
     }
     @Override public void project(PathfinderMob e,BotMatchRuntime.LifeProjection life)throws IOException{
         if(!(e instanceof MilitaryBotEntity bot)||!e.isAlive())throw new IOException("Bot entity invalid");
-        bot.militaryActive(false);if(!life.canFight()){resetRoute(bot);stop(bot);TaCZBotWeapons.suspend(bot);}
+        if(!life.canFight()){bot.militaryActive(false);resetRoute(bot);stop(bot);TaCZBotWeapons.suspend(bot);}
         bot.setHealth(life.nativeHealth(bot.getMaxHealth()));bot.setInvisible(!life.visible());
         bot.militaryActive(life.canFight());
     }

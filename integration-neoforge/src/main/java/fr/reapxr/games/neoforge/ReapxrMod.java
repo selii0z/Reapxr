@@ -43,7 +43,7 @@ public final class ReapxrMod {
         if(ReapxrMod.class.getResource("/reapxr/experimental-build.marker")!=null
                 &&net.neoforged.fml.loading.FMLEnvironment.dist==net.neoforged.api.distmarker.Dist.DEDICATED_SERVER){
             System.getLogger("REAPXR").log(System.Logger.Level.WARNING,
-                "REAPXR experimental alpha10: dedicated gameplay enabled; use a backed-up disposable test server");
+                "REAPXR experimental alpha11: dedicated gameplay enabled; use a backed-up disposable test server");
             try{
                 var bootstrap=Class.forName("fr.reapxr.nativetest.DeathmatchTrial");
                 bootstrap.getMethod("register").invoke(bootstrap.getConstructor().newInstance());

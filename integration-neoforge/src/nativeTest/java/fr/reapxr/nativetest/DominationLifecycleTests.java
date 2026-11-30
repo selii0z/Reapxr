@@ -86,6 +86,9 @@ public final class DominationLifecycleTests {
                     test.assertTrue(controller.dominationObjectives(session).size()==count,"Wrong objective count");
                     test.assertTrue(level.getEntity(botId) instanceof MilitaryBotEntity,"Missing enemy bot");
                     var bot=(MilitaryBotEntity)level.getEntity(botId);
+                    var vest=bot.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST);
+                    var dye=vest.get(net.minecraft.core.component.DataComponents.DYED_COLOR);
+                    test.assertTrue(dye!=null&&dye.rgb()==0xB62D36,"Missing red team uniform");
                     // Reproduce the reported Domination spectator deadlock in the
                     // native open arena, with an authenticated enemy and a real kit.
                     var gun=com.tacz.guns.api.item.IGun.getIGunOrNull(bot.getMainHandItem());

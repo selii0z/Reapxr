@@ -30,6 +30,10 @@ public final class HudViewsTest {
         return new HudMatchViews.View(v.mode(),v.tick(),v.health(),v.maxHealth(),v.armor(),v.plates(),v.cash(),v.kills(),v.deaths(),v.blue(),v.red(),v.limit(),v.individual(),v.leaderKills(),v.remainingTicks(),v.respawnTicks(),v.alive(),v.teamsAlive(),v.objectives(),v.allies(),v.markers(),v.gas(),v.contract(),v.ammo(),v.available(),v.feed(),v.notices(),board);
     }
     public static void main(String[] args)throws Exception{
+        var operator=new UUID(0,1234);
+        ok(HudMatchViews.botCallsign(operator).equals(HudMatchViews.botCallsign(new UUID(0,1234))));
+        ok(HudMatchViews.botCallsign(operator).matches("[A-Za-z]+-[0-9]{4}"));
+        ok(!HudMatchViews.botCallsign(operator).equals(HudMatchViews.botCallsign(new UUID(0,1235))));
         Path dir=Files.createTempDirectory("fo-hud-test");try{
             var h=new HudProfiles();var file=dir.resolve("hud.properties");var changed=new Placement(.99,.88,150,25,false);
             ok(HudProfiles.load(file).view(Mode.ZOMBIES).equals(h.view(Mode.ZOMBIES)));
