@@ -197,3 +197,7 @@ Ajout d'un GameTest natif différé après les autres scénarios. Il lance un FF
 ### Alpha 5 — correction des scénarios de validation
 
 Le run 46320484782 a réussi le socle et 12 GameTests sur 13. Le nouveau test échouait en INTRO sur `Missing bot weapon`, car le scénario lisait les munitions avant la distribution des kits au passage RUNNING. L'observation commence maintenant uniquement après la transition et vérifie le chargeur initial. Le diagnostic d'échec inclut la position, la visibilité, les munitions, la santé et le mode spectateur. Le test Domination / Grande Domination reproduit désormais une mort, vérifie le passage spectateur, le délai de réapparition, le retour en aventure, le kit et la protection temporaire. Aucun critère du test de combat réel n'a été supprimé ; les nouveaux résultats restent à confirmer.
+
+### Alpha 5 — correction compilation et retour visuel du respawn
+
+Le run 46371682351 a réussi les tests du socle mais la compilation native a échoué sur un import `GameType` absent dans DominationLifecycleTests. Import ajouté, aucune assertion supprimée. Le HUD PvP différencie désormais le hitmarker blanc du hitmarker rouge d'élimination (320 ms), masque les munitions pendant la mort, affiche au centre le compte à rebours serveur et indique la recherche d'un point libre quand le délai est écoulé sans réapparition. Le fil identifie les bots connus du tableau de scores. Rendu client et résultats des nouveaux tests à confirmer.

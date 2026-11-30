@@ -15,17 +15,20 @@ public final class MilitaryHudRenderer {
     private final MilitaryClientEndpoint endpoint;
     private final HudProfiles profiles;
     private GamesWire.Hud last;
-    private long receivedAt, noticeUntil, hitUntil;
+    private long receivedAt, noticeUntil, hitUntil, killUntil;
     private List<MilitaryCombatEvents.Notice> notices=List.of();
     public MilitaryHudRenderer(MilitaryClientEndpoint endpoint){this.endpoint=Objects.requireNonNull(endpoint);this.profiles=endpoint.hudProfiles();}
     public void register(IEventBus gameBus){gameBus.addListener(this::render);}
-    private void reset(){last=null;notices=List.of();noticeUntil=hitUntil=receivedAt=0;}
+    private void reset(){last=null;notices=List.of();noticeUntil=hitUntil=killUntil=receivedAt=0;}
     private void render(RenderGuiEvent.Post event){
         var mc=Minecraft.getInstance();var h=endpoint.state().hud().orElse(null);if(h==null||mc.player==null||mc.level==null){reset();return;}
         long now=System.nanoTime()/1_000_000L;
         if(h!=last){if(last==null||!last.session().equals(h.session()))reset();last=h;receivedAt=now;
             if(!h.view().notices().isEmpty()){
                 if(h.view().notices().stream().anyMatch(n->n.key().equals("hit")))hitUntil=now+180;
+                if(h.view().notices().stream().anyMatch(n->n.key().equals("elimination")||n.key().equals("headshot"))){
+                    killUntil=now+320;hitUntil=killUntil;
+                }
                 var fresh=h.view().notices().stream().filter(n->!n.key().equals("hit")).toList();if(!fresh.isEmpty()){notices=fresh;noticeUntil=now+2200;}
             }
         }
@@ -34,24 +37,25 @@ public final class MilitaryHudRenderer {
         boolean br=v.mode()==GameCoordinator.Mode.BATTLE_ROYALE;
         boolean down=v.markers().stream().anyMatch(m->m.self()&&m.downed());
         panel(g,v,Element.HEALTH,128,28,List.of(down?"À TERRE":v.health()==0?"ÉLIMINÉ":"VIE  "+v.health()+" / "+v.maxHealth(),br?"Armure "+v.armor()+" · Plaques "+v.plates():"Éliminations "+v.kills()+" · Morts "+v.deaths()));
-        panel(g,v,Element.SCORE,164,30,List.of(v.mode()==GameCoordinator.Mode.BATTLE_ROYALE?"Survivants "+v.alive()+" · Équipes "+v.teamsAlive():v.individual()?"Éliminations "+v.kills()+" / "+v.limit():"BLEU "+v.blue()+"  —  "+v.red()+" ROUGE",br?"Éliminations "+v.kills():v.respawnTicks()>0?"Réapparition "+seconds(v.respawnTicks()):seconds(v.remainingTicks())));
-        v.ammo().ifPresent(a->panel(g,v,Element.AMMO,112,29,List.of(a.gun(),a.loaded()+" / "+a.reserve())));
+        panel(g,v,Element.SCORE,164,30,List.of(v.mode()==GameCoordinator.Mode.BATTLE_ROYALE?"Survivants "+v.alive()+" · Équipes "+v.teamsAlive():v.individual()?"Éliminations "+v.kills()+" / "+v.limit():"BLEU "+v.blue()+"  —  "+v.red()+" ROUGE",br?"Éliminations "+v.kills():v.health()==0?(v.respawnTicks()>0?"Réapparition "+seconds(v.respawnTicks()):"Recherche d'un point libre"):seconds(v.remainingTicks())));
+        if(v.health()>0)v.ammo().ifPresent(a->panel(g,v,Element.AMMO,112,29,List.of(a.gun(),a.loaded()+" / "+a.reserve())));
         if(!v.objectives().isEmpty())panel(g,v,Element.STREAKS,155,28,List.of("Objectifs "+objectives(v),"Bonus disponibles : "+v.available().size()));
         else if(!v.available().isEmpty())panel(g,v,Element.STREAKS,150,18,List.of("Bonus disponibles : "+v.available().size()));
         v.gas().ifPresent(z->panel(g,v,Element.GAS,120,29,List.of(z.closed()?"ZONE FERMÉE":z.closing()?"GAZ EN MOUVEMENT":"Prochain cercle",seconds(z.ticksRemaining()))));
         v.contract().ifPresent(c->panel(g,v,Element.CONTRACT,140,29,List.of(c.type().name(),c.progress()+" / "+c.target())));
         if(v.mode()==GameCoordinator.Mode.BATTLE_ROYALE)panel(g,v,Element.CASH,95,18,List.of("$ "+v.cash()));
         var team=v.allies().stream().limit(5).map(a->name(a.id(),a.bot())+" · "+(a.downed()?"À terre":a.health()==0?"Éliminé":a.health()+" PV"+(br?" / "+a.armor()+" A":""))).toList();if(!team.isEmpty())panel(g,v,Element.TEAM,144,8+team.size()*11,team);
-        var feed=v.feed().stream().filter(f->v.tick()>=f.tick()&&v.tick()-f.tick()<=100).map(f->name(f.attacker(),false)+" > "+name(f.victim(),false)+(f.gun()==null?"":" · "+f.gun().substring(f.gun().lastIndexOf(':')+1))+(f.headshot()?" [T]":"")).toList();if(!feed.isEmpty())panel(g,v,Element.FEED,178,8+feed.size()*11,feed);
+        var botIds=new HashSet<UUID>();for(var r:v.scoreboard())if(r.bot())botIds.add(r.id());
+        var feed=v.feed().stream().filter(f->v.tick()>=f.tick()&&v.tick()-f.tick()<=100).map(f->name(f.attacker(),botIds.contains(f.attacker()))+" > "+name(f.victim(),botIds.contains(f.victim()))+(f.gun()==null?"":" · "+f.gun().substring(f.gun().lastIndexOf(':')+1))+(f.headshot()?" [T]":"")).toList();if(!feed.isEmpty())panel(g,v,Element.FEED,178,8+feed.size()*11,feed);
         if(now<noticeUntil&&!notices.isEmpty()){
             var labels=notices.stream().map(MilitaryHudRenderer::noticeLabel).distinct().limit(3).toList();
             panel(g,v,Element.NOTICES,145,8+labels.size()*11,labels);
         }
-        if(now<hitUntil){
+        if(now<hitUntil&&v.health()>0){
             var marker=place(g,v,Element.HITMARKER,14,14);
             if(marker!=null&&marker.visible()){
                 int cx=g.guiWidth()/2,cy=g.guiHeight()/2;
-                int color=((int)(marker.alpha()*255)<<24)|0xFFFFFF;
+                int color=((int)(marker.alpha()*255)<<24)|(now<killUntil?0xFF5353:0xFFFFFF);
                 for(int i=3;i<=6;i++){
                     g.fill(cx-i,cy-i,cx-i+1,cy-i+1,color);
                     g.fill(cx+i,cy-i,cx+i+1,cy-i+1,color);
@@ -61,7 +65,20 @@ public final class MilitaryHudRenderer {
             }
         }
         radar(g,h);
+        if(!br&&v.health()==0)respawnBanner(g,v);
         if(mc.options.keyPlayerList.isDown())scoreboard(g,v);
+    }
+    /** Driven entirely by the last authoritative HUD frame. A zero countdown
+     * is not a successful spawn; display the pending placement explicitly. */
+    private static void respawnBanner(GuiGraphics g,HudMatchViews.View v){
+        int w=Math.min(210,g.guiWidth()-12);
+        if(w<80)return;
+        int x=(g.guiWidth()-w)/2,y=Math.max(36,g.guiHeight()/2-32);
+        var font=Minecraft.getInstance().font;
+        MilitaryTheme.rounded(g,x,y,w,42,4,0xDD15191D);
+        g.drawCenteredString(font,"ÉLIMINÉ",g.guiWidth()/2,y+7,0xFF6D63);
+        String status=v.respawnTicks()>0?"Réapparition dans "+((v.respawnTicks()+19)/20)+" s":"Recherche d'un point libre...";
+        g.drawCenteredString(font,font.plainSubstrByWidth(status,w-10),g.guiWidth()/2,y+23,0xEEEEEE);
     }
     private static String noticeLabel(MilitaryCombatEvents.Notice n){
         String key=n.key().toLowerCase(Locale.ROOT);
