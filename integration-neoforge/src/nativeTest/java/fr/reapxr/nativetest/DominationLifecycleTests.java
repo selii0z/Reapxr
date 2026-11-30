@@ -98,7 +98,14 @@ public final class DominationLifecycleTests {
                         "Domination lethal damage rejected");
                     test.assertTrue(player.isSpectator()&&controller.hud(id).orElseThrow().view().health()==0,
                         "Death did not enter respawn spectator");
-                    for(int i=0;i<59;i++)controller.tick();
+                    // Reproduce free spectator flight across the arena boundary.
+                    var anchor=player.position();
+                    test.assertTrue(player.teleportTo(level,map.bounds().max().x()+2.5,anchor.y,anchor.z,Set.of(),0,0),"Spectator boundary fixture failed");
+                    test.assertTrue(!PhysicalMatchFrame.inside(map.bounds(),new BotBrain.Pos(player.getX(),player.getY(),player.getZ())),"Spectator fixture still inside");
+                    controller.tick();
+                    test.assertTrue(player.isSpectator()&&player.position().distanceToSqr(anchor)<.01
+                        &&controller.hud(id).orElseThrow().view().health()==0,"Spectator boundary recovery failed");
+                    for(int i=0;i<58;i++)controller.tick();
                     test.assertTrue(player.isSpectator(),"Premature Domination respawn");
                     for(int i=0;i<45&&player.isSpectator();i++)controller.tick();
                     test.assertTrue(!player.isSpectator()&&player.gameMode.getGameModeForPlayer()==GameType.ADVENTURE

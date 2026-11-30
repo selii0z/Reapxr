@@ -19,12 +19,35 @@ public final class MinecraftHumanLife {
     }
     private final ServerLevel level;private final ArenaDefinition map;private final UUID session;private final MilitaryMatchController controller;private final Authority authority;
     public MinecraftHumanLife(ServerLevel level,ArenaDefinition map,UUID session,MilitaryMatchController controller,Authority authority){this.level=Objects.requireNonNull(level);this.map=Objects.requireNonNull(map);this.session=Objects.requireNonNull(session);this.controller=Objects.requireNonNull(controller);this.authority=Objects.requireNonNull(authority);}
-    private boolean valid(ServerPlayer p)throws IOException{return p.serverLevel()==level&&level.getServer().getPlayerList().getPlayer(p.getUUID())==p&&p.isAlive()&&PhysicalMatchFrame.inside(map.bounds(),new BotBrain.Pos(p.getX(),p.getY(),p.getZ()))&&authority.authorized(session,p);}
+    // A spectator can fly through the arena walls before the next projection.
+    // Retain a server-observed in-bounds anchor only for the current dead life.
+    private final Map<UUID,BotBrain.Pos> respawnAnchors=new HashMap<>();
+    private boolean registered(ServerPlayer p){
+        return p.serverLevel()==level&&level.getServer().getPlayerList().getPlayer(p.getUUID())==p
+            &&level.getEntity(p.getUUID())==p&&!p.isRemoved()&&p.isAlive();
+    }
+    private boolean inside(ServerPlayer p){return PhysicalMatchFrame.inside(map.bounds(),new BotBrain.Pos(p.getX(),p.getY(),p.getZ()));}
+    private boolean valid(ServerPlayer p)throws IOException{return registered(p)&&inside(p)&&authority.authorized(session,p);}
     public void project(HumanLifeProjection life)throws IOException{
         if(!session.equals(life.session()))throw new IOException("Foreign life projection");
         var p=level.getServer().getPlayerList().getPlayer(life.fighter());
-        if(p==null||!valid(p))throw new IOException("Human projection outside authorized arena");
+        if(p==null||!registered(p)||!authority.authorized(session,p))throw new IOException("Human projection outside authorized arena");
         if(!controller.humanLife(session,p.getUUID(),level.dimension().location().toString()).filter(life::equals).isPresent())throw new IOException("Stale human life projection");
+        if(life.state()==HumanLifeProjection.State.WAITING_RESPAWN){
+            if(inside(p)){
+                respawnAnchors.putIfAbsent(p.getUUID(),new BotBrain.Pos(p.getX(),p.getY(),p.getZ()));
+            }else{
+                var anchor=respawnAnchors.get(p.getUUID());
+                if(anchor==null||!p.isSpectator()||!PhysicalMatchFrame.inside(map.bounds(),anchor))
+                    throw new IOException("Missing authorized spectator anchor");
+                // No mode change, kit or model respawn: only return the registered
+                // dead spectator to the previously observed arena position.
+                p.setCamera(p);
+                MinecraftWorldPort.teleport(p,new MinecraftWorldPort.Destination(level,anchor.x(),anchor.y(),anchor.z(),p.getYRot(),p.getXRot()));
+                p.setDeltaMovement(0,0,0);p.fallDistance=0;
+            }
+        }else respawnAnchors.remove(p.getUUID());
+        if(!inside(p))throw new IOException("Human projection outside authorized arena");
         if(!life.canFight()){authority.suspendCombat(p);p.stopUsingItem();p.setSprinting(false);}
         var desired=life.spectator()?GameType.SPECTATOR:GameType.ADVENTURE;
         if(p.gameMode.getGameModeForPlayer()!=desired){p.closeContainer();p.setGameMode(desired);if(p.gameMode.getGameModeForPlayer()!=desired)throw new IOException("Game mode refused");}
@@ -47,5 +70,5 @@ public final class MinecraftHumanLife {
         return true;
     }
     /** Clear only the owned forced pose before snapshot restore, while the central session still owns the player. */
-    public void clear(ServerPlayer p)throws IOException{if(!authority.authorized(session,p))throw new IOException("Foreign pose cleanup");p.setForcedPose(null);}
+    public void clear(ServerPlayer p)throws IOException{if(!authority.authorized(session,p))throw new IOException("Foreign pose cleanup");p.setForcedPose(null);respawnAnchors.remove(p.getUUID());}
 }
