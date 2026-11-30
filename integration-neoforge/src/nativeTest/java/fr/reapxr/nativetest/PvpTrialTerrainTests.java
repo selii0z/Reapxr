@@ -40,6 +40,11 @@ public final class PvpTrialTerrainTests {
                 helper.assertTrue(level.getBlockState(PvpTrialTerrain.pos(chest)).is(Blocks.GOLD_BLOCK),"Missing loot marker");
             for (var station:map.stations())
                 helper.assertTrue(level.getBlockState(PvpTrialTerrain.pos(station)).is(Blocks.EMERALD_BLOCK),"Missing station marker");
+            if(map.id().equals("trial-deathmatch")){
+                var min=PvpTrialTerrain.pos(map.bounds().min());
+                helper.assertTrue(level.getBlockState(min.offset(24,1,24)).is(Blocks.DARK_OAK_PLANKS),"Missing crate cover");
+                helper.assertTrue(level.getBlockState(min.offset(31,1,31)).isAir(),"Central courtyard obstructed");
+            }
             // Damage a known cell and check that rebuilding restores the exact layout.
             var damaged=PvpTrialTerrain.pos(map.bounds().min());
             level.setBlock(damaged,Blocks.AIR.defaultBlockState(),2);

@@ -89,6 +89,7 @@ final class PvpTrialTerrain {
             case OBJECTIVE -> Blocks.YELLOW_CONCRETE.defaultBlockState();
             case LOOT -> Blocks.GOLD_BLOCK.defaultBlockState();
             case STATION -> Blocks.EMERALD_BLOCK.defaultBlockState();
+            case CRATE -> Blocks.DARK_OAK_PLANKS.defaultBlockState();
         };
     }
 }

@@ -22,7 +22,7 @@ public final class PvpTrialLayoutTest {
     }
     public static void main(String[] args){
         for(var map:PvpTrialMaps.definitions()){
-            var layout=new PvpTrialLayout(map);var b=map.bounds();int loot=0,stations=0,markers=0,cover=0;
+            var layout=new PvpTrialLayout(map);var b=map.bounds();int loot=0,stations=0,markers=0,cover=0,crates=0;
             for(int x=b.min().x();x<=b.max().x();x++)for(int z=b.min().z();z<=b.max().z();z++)for(int y=b.min().y();y<=b.max().y();y++){
                 var p=new Block(x,y,z);var c=layout.cell(p);
                 if(y==b.min().y())check(c==FLOOR||c==OBJECTIVE);
@@ -30,9 +30,10 @@ public final class PvpTrialLayoutTest {
                 if(c==LOOT){check(map.chests().contains(p));loot++;}
                 if(c==STATION){check(map.stations().contains(p));stations++;}
                 if(c==OBJECTIVE)markers++;
+                if(c==CRATE){check(map.variants().contains(TEAM));crates++;}
                 if(c==WALL&&x>b.min().x()&&x<b.max().x()&&z>b.min().z()&&z<b.max().z()){check(map.variants().contains(TEAM));cover++;}
             }
-            check(map.variants().contains(TEAM)?cover>0:cover==0);
+            check(map.variants().contains(TEAM)?cover>0&&crates==48:cover==0&&crates==0);
             check(loot==map.chests().size());check(stations==map.stations().size());check(markers==map.objectives().size()*49);
             for(var p:map.spawns()){check(layout.cell(p)==AIR);check(layout.cell(new Block(p.x(),p.y()+1,p.z()))==AIR);}
             rejects(()->layout.cell(new Block(b.min().x()-1,b.min().y(),b.min().z())));
@@ -52,6 +53,31 @@ public final class PvpTrialLayoutTest {
                 }
             }
             if(map.variants().contains(TEAM)) {
+                // All standing cells and all 64 spawns must form one connected
+                // walkable ground-level component without requiring jumping.
+                var reachable=new HashSet<Block>();var queue=new ArrayDeque<Block>();
+                var start=map.spawns().getFirst();reachable.add(start);queue.add(start);
+                int[][] directions={{1,0},{-1,0},{0,1},{0,-1}};
+                while(!queue.isEmpty()){
+                    var at=queue.removeFirst();
+                    for(var dir:directions){
+                        var next=new Block(at.x()+dir[0],at.y(),at.z()+dir[1]);
+                        if(b.contains(next)&&layout.cell(next)==AIR
+                            &&layout.cell(new Block(next.x(),next.y()+1,next.z()))==AIR
+                            &&reachable.add(next))queue.addLast(next);
+                    }
+                }
+                check(reachable.containsAll(map.spawns()));
+                int standing=0;
+                for(int x=b.min().x()+1;x<b.max().x();x++)for(int z=b.min().z()+1;z<b.max().z();z++){
+                    int y=start.y();
+                    if(layout.cell(new Block(x,y,z))==AIR&&layout.cell(new Block(x,y+1,z))==AIR)standing++;
+                }
+                check(reachable.size()==standing&&standing>=3500);
+                for(int x=26;x<=37;x++)for(int z=26;z<=37;z++)
+                    check(layout.cell(new Block(b.min().x()+x,start.y(),b.min().z()+z))==AIR);
+                check(layout.cell(new Block(b.min().x()+8,start.y()+1,b.min().z()+5))==WALL);
+                check(layout.cell(new Block(b.min().x()+5,start.y()+1,b.min().z()+9))==AIR);
                 var p=plan(TEAM,64,0);
                 var unbalanced=p.arena().stream().map(f->new ArenaMatch.Fighter(f.id(),ArenaMatch.Side.BLUE,f.bot())).toList();
                 rejects(()->layout.assign(new GamesLobby.Plan(p.settings(),p.humans(),unbalanced,List.of(),false)));

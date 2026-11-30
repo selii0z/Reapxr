@@ -5,7 +5,7 @@ import static fr.reapxr.games.core.ArenaDefinition.*;
 
 /** Deterministic terrain and starting positions for the disposable PvP test maps only. */
 public final class PvpTrialLayout {
-    public enum Cell { AIR, FLOOR, WALL, OBJECTIVE, LOOT, STATION }
+    public enum Cell { AIR, FLOOR, WALL, OBJECTIVE, LOOT, STATION, CRATE }
     private final ArenaDefinition map;
     private final Set<Block> objectives;
 
@@ -34,13 +34,25 @@ public final class PvpTrialLayout {
         if (p.x()==min.x()||p.x()==max.x()||p.z()==min.z()||p.z()==max.z()) return Cell.WALL;
         if (map.chests().contains(p)) return Cell.LOOT;
         if (map.stations().contains(p)) return Cell.STATION;
-        // Test-only deathmatch cover between spawn columns, with open crossing lanes.
-        int x=p.x()-min.x(),z=p.z()-min.z(),h=p.y()-min.y();
-        if(map.variants().contains(MapRotation.Variant.TEAM)&&h<=3
-                &&x>=8&&x<=50&&(x-8)%7==0&&z>=3&&z<=56&&(z-3)%7<5)
-            return Cell.WALL;
+        // Mixed industrial training arena: interrupted walls, cross routes, central
+        // courtyard and crate stacks. Preserve the existing spawn grid and fixture lane.
+        if(map.variants().contains(MapRotation.Variant.TEAM)){
+            int x=p.x()-min.x(),z=p.z()-min.z(),h=p.y()-min.y();
+            if(x>=26&&x<=37&&z>=26&&z<=37)return Cell.AIR;
+            if(h<=3&&x>=8&&x<=50&&(x-8)%7==0&&z>=3&&z<=56&&(z-3)%7<5){
+                int column=(x-8)/7,row=(z-3)/7;
+                if((column+row)%3!=2)return Cell.WALL;
+            }
+            if(h<=3&&z>=15&&z<=50&&(z-8)%7==0&&x>=10&&x<=56&&(x-3)%7<4){
+                int row=(z-8)/7,column=(x-3)/7;
+                if((column+2*row)%3==1)return Cell.WALL;
+            }
+            if(h<=2&&(stack(x,z,24,24)||stack(x,z,38,24)||stack(x,z,24,38)
+                    ||stack(x,z,38,38)||stack(x,z,10,39)||stack(x,z,51,24)))return Cell.CRATE;
+        }
         return Cell.AIR;
     }
+    private static boolean stack(int x,int z,int a,int b){return x>=a&&x<a+2&&z>=b&&z<b+2;}
     /** All positions are chosen server-side from the authenticated lobby plan. */
     public Map<UUID,Block> assign(GamesLobby.Plan plan) {
         Objects.requireNonNull(plan);
