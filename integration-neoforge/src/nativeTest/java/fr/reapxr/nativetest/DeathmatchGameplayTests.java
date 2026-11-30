@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicReference;
 @GameTestHolder("reapxr_native_tests")
 @PrefixGameTestTemplate(false)
 public final class DeathmatchGameplayTests {
-    @GameTest(template="empty",timeoutTicks=3000)
+    @GameTest(template="empty",timeoutTicks=3400)
     public static void realBotCombat(GameTestHelper test){
         // The other scenarios use the same disposable Nether and finish by tick 1600.
         test.runAfterDelay(1750,()->{
@@ -68,6 +68,7 @@ public final class DeathmatchGameplayTests {
         int skirmishTicks;
         boolean skirmishPlaced;
         UUID eliminatedBot;
+        int eliminatedAt=-1;
         net.minecraft.world.phys.Vec3 startPos;
         int magazine,steps,initialDeaths;
         boolean moved,shot,hit,dead,respawned,registered,closed,duel;
@@ -220,7 +221,9 @@ public final class DeathmatchGameplayTests {
                         for(var entry:view.feed()){
                             if((entry.attacker().equals(firstBot)&&entry.victim().equals(secondBot)
                                 ||entry.attacker().equals(secondBot)&&entry.victim().equals(firstBot))
-                                &&entry.gun()!=null&&eliminatedBot==null)eliminatedBot=entry.victim();
+                                &&entry.gun()!=null&&eliminatedBot==null){
+                                eliminatedBot=entry.victim();eliminatedAt=skirmishTicks;
+                            }
                         }
                         if(eliminatedBot!=null){
                             var victim=eliminatedBot;
@@ -236,8 +239,23 @@ public final class DeathmatchGameplayTests {
                             }
                         }
                     }
-                    if(skirmishTicks>=350)throw new IOException("Skirmish did not complete: placed="+skirmishPlaced+", eliminated="+eliminatedBot
-                        +", scoreboard="+controller.hud(id).orElseThrow().view().scoreboard());
+                    // Allow actual retreat/regeneration and reacquisition, but keep
+                    // a separate strict deadline for the respawn after a proven kill.
+                    if(eliminatedAt<0?skirmishTicks>=600:skirmishTicks-eliminatedAt>=140){
+                        var details=new StringJoiner("; ");
+                        for(UUID fighter:List.of(firstBot,secondBot)){
+                            var nativeEntity=level.getEntity(fighter);
+                            var life=controller.physicalRoster(skirmish).stream().filter(m->m.fighter().equals(fighter)).findFirst().orElse(null);
+                            if(nativeEntity instanceof MilitaryBotEntity mob)
+                                details.add(fighter+" life="+life+" pos="+mob.position()+" active="+mob.militaryActive()
+                                    +" invisible="+mob.isInvisible()+" navigationDone="+mob.getNavigation().isDone()
+                                    +" ammo="+TaCZBotWeapons.ammo(mob));
+                            else details.add(fighter+" missing entity; life="+life);
+                        }
+                        throw new IOException("Skirmish did not complete: placed="+skirmishPlaced+", eliminated="+eliminatedBot
+                            +", eliminatedAt="+eliminatedAt+", elapsed="+skirmishTicks+", "+details
+                            +", scoreboard="+controller.hud(id).orElseThrow().view().scoreboard());
+                    }
                     nextSkirmish();
                 }catch(IOException|RuntimeException|AssertionError failure){
                     try{close();}catch(IOException cleanup){failure.addSuppressed(cleanup);}

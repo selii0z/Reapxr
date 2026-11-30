@@ -60,7 +60,7 @@ public final class MilitaryHudRenderer {
         healthPanel(g,v,down,br);
         panel(g,v,Element.SCORE,164,30,List.of(v.mode()==GameCoordinator.Mode.BATTLE_ROYALE?"Survivants "+v.alive()+" · Équipes "+v.teamsAlive():v.individual()?"TOI "+v.kills()+" · 1er "+v.leaderKills()+" / "+v.limit():"BLEU "+v.blue()+"  —  "+v.red()+" ROUGE",br?"Éliminations "+v.kills():v.health()==0?(v.respawnTicks()>0?"Réapparition "+seconds(v.respawnTicks()):"Recherche d'un point libre"):seconds(v.remainingTicks())));
         if(v.health()>0)v.ammo().ifPresent(a->panel(g,v,Element.AMMO,112,29,List.of(a.gun(),a.loaded()+" / "+a.reserve())));
-        if(!v.objectives().isEmpty())panel(g,v,Element.STREAKS,155,28,List.of("Objectifs "+objectives(v),"Bonus disponibles : "+v.available().size()));
+        if(!v.objectives().isEmpty())dominationPanel(g,v);
         else if(!v.available().isEmpty())panel(g,v,Element.STREAKS,150,18,List.of("Bonus disponibles : "+v.available().size()));
         v.gas().ifPresent(z->panel(g,v,Element.GAS,120,29,List.of(z.closed()?"ZONE FERMÉE":z.closing()?"GAZ EN MOUVEMENT":"Prochain cercle",seconds(z.ticksRemaining()))));
         v.contract().ifPresent(c->panel(g,v,Element.CONTRACT,140,29,List.of(c.type().name(),c.progress()+" / "+c.target())));
@@ -151,7 +151,32 @@ public final class MilitaryHudRenderer {
         return label+(n.xp()>0?" +"+n.xp()+" XP":"");
     }
     private static String seconds(long ticks){long s=Math.max(0,ticks+19)/20;return String.format(Locale.ROOT,"%d:%02d",s/60,s%60);}
-    private static String objectives(HudMatchViews.View v){var out=new StringJoiner(" ");for(int i=0;i<v.objectives().size();i++){var p=v.objectives().get(i);out.add((char)('A'+i)+":"+(p.contested()?"!":p.owner()==null?"-":p.owner().name().substring(0,1)));}return out.toString();}
+    private static int teamColor(DominationPoint.Team team){
+        return team==null?0x777D85:team==DominationPoint.Team.BLUE?0x2868C4:0xB62D36;
+    }
+    private void dominationPanel(GuiGraphics g,HudMatchViews.View v){
+        int w=155,h=50;
+        var p=place(g,v,Element.STREAKS,w,h);if(p==null||!p.visible())return;
+        var font=Minecraft.getInstance().font;var pose=g.pose();pose.pushPose();
+        try{
+            pose.translate(p.x(),p.y(),0);pose.scale(p.width()/(float)w,p.height()/(float)h,1);
+            int alpha=(int)(p.alpha()*255)<<24;
+            MilitaryTheme.rounded(g,0,0,w,h,4,((int)(p.alpha()*220)<<24)|0x24272B);
+            g.drawString(font,"OBJECTIFS",5,4,alpha|0xEEEEEE,false);
+            int count=v.objectives().size(),tile=(w-8)/count;
+            for(int i=0;i<count;i++){
+                var state=v.objectives().get(i);int x=4+i*tile,tw=tile-3;
+                MilitaryTheme.rounded(g,x,15,tw,17,3,alpha|teamColor(state.owner()));
+                g.drawCenteredString(font,Character.toString((char)('A'+i))+(state.contested()?"!":""),x+tw/2,19,alpha|0xFFFFFF);
+                g.fill(x,34,x+tw,38,alpha|0x41464C);
+                int progress=(int)Math.round(tw*Math.max(0,Math.min(1,state.progress())));
+                if(state.capturing()!=null&&progress>0)
+                    g.fill(x,34,x+progress,38,alpha|teamColor(state.capturing()));
+                if(state.contested())g.fill(x,15,x+tw,17,alpha|0xFFD05C);
+            }
+            g.drawString(font,"Bonus disponibles : "+v.available().size(),5,41,alpha|0xEEEEEE,false);
+        }finally{pose.popPose();}
+    }
     private String name(UUID id,boolean bot){var c=Minecraft.getInstance().getConnection();var info=c==null?null:c.getPlayerInfo(id);return bot?HudMatchViews.botCallsign(id):info==null?id.toString().substring(0,6):info.getProfile().getName();}
     private HudProfiles.Pixel place(GuiGraphics g,HudMatchViews.View v,Element e,int w,int h){var p=profiles.view(v.mode()).get(e);return p==null?null:p.pixels(g.guiWidth(),g.guiHeight(),w,h);}
     private void panel(GuiGraphics g,HudMatchViews.View v,Element e,int w,int h,List<String> lines){
