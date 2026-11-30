@@ -26,22 +26,33 @@ public final class ZombieMinecraftShop {
     private final ServerLevel level;
     private final BlockPos counter;
     private final Block block;
+    private final BlockPos mystery;
+    private final Block mysteryBlock;
 
     public ZombieMinecraftShop(ServerLevel level, BlockPos counter, Block block) {
+        this(level,counter,block,null,null);
+    }
+    public ZombieMinecraftShop(ServerLevel level, BlockPos counter, Block block,BlockPos mystery,Block mysteryBlock) {
         this.level = Objects.requireNonNull(level);
         this.counter = Objects.requireNonNull(counter).immutable();
         this.block = Objects.requireNonNull(block);
+        if((mystery==null)!=(mysteryBlock==null)||counter.equals(mystery))throw new IllegalArgumentException("Invalid mystery machine");
+        this.mystery=mystery==null?null:mystery.immutable();
+        this.mysteryBlock=mysteryBlock;
     }
 
     public void register(IEventBus bus, ZombieRuntimeHooks endpoint) {
         // The counter is handled before ordinary right-click protection. Always suppress vanilla use.
         bus.addListener(EventPriority.HIGH, (PlayerInteractEvent.RightClickBlock event) -> {
-            if (event.getLevel() != level || !event.getPos().equals(counter) || !mounted()
-                    || !(event.getEntity() instanceof ServerPlayer player)) return;
+            if(event.getLevel()!=level||!(event.getEntity() instanceof ServerPlayer player))return;
+            boolean merchant=event.getPos().equals(counter)&&mounted();
+            boolean box=event.getPos().equals(mystery)&&mysteryMounted();
+            if(!merchant&&!box)return;
             event.setCanceled(true);
-            if (event.getHand() != InteractionHand.MAIN_HAND) return;
+            if(event.getHand()!=InteractionHand.MAIN_HAND)return;
             try {
-                endpoint.openShop(player);
+                if(merchant)endpoint.openShop(player);
+                else endpoint.useMystery(player);
             } catch (IOException failure) {
                 System.getLogger(ZombieMinecraftShop.class.getName()).log(
                         System.Logger.Level.WARNING, "Could not send Zombies shop", failure);
@@ -57,6 +68,15 @@ public final class ZombieMinecraftShop {
         return level.getServer().isSameThread() && level.hasChunkAt(counter) && level.getBlockState(counter).is(block);
     }
 
+    private boolean mysteryMounted(){
+        return mystery!=null&&level.getServer().isSameThread()&&level.hasChunkAt(mystery)
+            &&level.getBlockState(mystery).is(mysteryBlock);
+    }
+    private BlockPos resolve(ZombieCommerce.Access access,long target){
+        if(access==ZombieCommerce.Access.SHOP&&target==0&&mounted())return counter;
+        if(access==ZombieCommerce.Access.MACHINE&&target==300&&mysteryMounted())return mystery;
+        return null;
+    }
     private static ZombieInteractions.Position position(Vec3 pos) {
         return new ZombieInteractions.Position(pos.x, pos.y, pos.z);
     }
@@ -84,20 +104,22 @@ public final class ZombieMinecraftShop {
         }
 
         public Optional<ZombieInteractions.Target> target(ZombieCommerce.Access access, long target) {
-            if (access != ZombieCommerce.Access.SHOP || target != 0 || !mounted()) return Optional.empty();
-            return Optional.of(new ZombieInteractions.Target(access, target, id, dimension, position(counter.getCenter())));
+            var pos=resolve(access,target);
+            return pos==null?Optional.empty():Optional.of(new ZombieInteractions.Target(access,target,id,dimension,position(pos.getCenter())));
         }
 
         public boolean visible(UUID playerId, ZombieInteractions.Target target) {
             var player = player(playerId);
-            if (player == null) return false;
-            var hit = level.clip(new ClipContext(player.getEyePosition(), counter.getCenter(),
-                    ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
-            return hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(counter);
+            var pos=resolve(target.access(),target.id());
+            if(player==null||pos==null||!id.equals(target.session())||!dimension.equals(target.world()))return false;
+            var hit=level.clip(new ClipContext(player.getEyePosition(),pos.getCenter(),
+                    ClipContext.Block.OUTLINE,ClipContext.Fluid.NONE,player));
+            return hit.getType()==HitResult.Type.BLOCK&&hit.getBlockPos().equals(pos);
         }
 
         public boolean authorize(UUID player, ZombieCommerce.Access access, long target) {
-            return access == ZombieCommerce.Access.SHOP && mounted();
+            return player(player)!=null&&(access==ZombieCommerce.Access.SHOP&&mounted()
+                ||access==ZombieCommerce.Access.MACHINE&&target==300&&mysteryMounted());
         }
 
         public boolean give(UUID playerId, ZombieShopRules.Offer offer, int units) {

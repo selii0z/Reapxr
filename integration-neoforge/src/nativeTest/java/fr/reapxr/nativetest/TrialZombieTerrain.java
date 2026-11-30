@@ -19,6 +19,7 @@ final class TrialZombieTerrain {
         room(level,offset,0,15);
         room(level,offset,19,25);
         level.setBlockAndUpdate(counter(offset), Blocks.EMERALD_BLOCK.defaultBlockState());
+        level.setBlockAndUpdate(mystery(offset), Blocks.GOLD_BLOCK.defaultBlockState());
         var entries = List.of(at(offset+4, 2), at(offset+6, 2), at(offset+8, 2), at(offset+10, 2));
         var shop = List.of(at(offset+4, 22), at(offset+6, 22), at(offset+8, 22), at(offset+10, 22));
         var spawns = List.of(at(offset+4, 11), at(offset+8, 12), at(offset+11, 11));
@@ -27,6 +28,7 @@ final class TrialZombieTerrain {
         return new ZombieArenaPlan(new Bounds(field.min(), shelter.max()), field, shelter, entries, shop, spawns);
     }
     static BlockPos counter(int offset){return COUNTER.offset(offset,0,0);}
+    static BlockPos mystery(int offset){return COUNTER.offset(offset-4,0,0);}
 
     private static Block at(int x, int z) { return new Block(x, FLOOR + 1, z); }
 

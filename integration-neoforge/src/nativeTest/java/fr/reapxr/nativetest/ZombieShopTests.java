@@ -29,7 +29,8 @@ public final class ZombieShopTests {
         var counter = test.absolutePos(new BlockPos(1, 2, 3));
         var id = player.getUUID();
         var session = UUID.randomUUID();
-        var shop = new ZombieMinecraftShop(level, counter, Blocks.EMERALD_BLOCK);
+        var mystery=counter.offset(3,0,0);
+        var shop = new ZombieMinecraftShop(level,counter,Blocks.EMERALD_BLOCK,mystery,Blocks.GOLD_BLOCK);
         var run = new ZombieRun(List.of(id), 0, true, 1);
         var interactions = new ZombieInteractions(session, level.dimension().location().toString(),
                 run, shop.bind(session, p -> p == player));
@@ -89,6 +90,39 @@ public final class ZombieShopTests {
 
         level.setBlockAndUpdate(counter, Blocks.AIR.defaultBlockState());
         test.assertTrue(purchases.open(id, player.connection).isEmpty(), "A removed counter still opened the shop");
+        // A separate run tests the physical mystery box with a real TaCZ delivery.
+        var boxRun=new ZombieRun(List.of(id),0,true,9);
+        var boxSession=UUID.randomUUID();
+        var boxInteractions=new ZombieInteractions(boxSession,level.dimension().location().toString(),
+            boxRun,shop.bind(boxSession,p->p==player));
+        var access=fr.reapxr.games.zombies.ZombieCommerce.Access.MACHINE;
+        var ok=fr.reapxr.games.zombies.ZombieCommerce.Status.OK;
+        boxRun.presence(id,true,false);
+        test.assertTrue(boxRun.begin()&&boxRun.activateDouble(id),"Mystery balance setup failed");
+        for(var spawn=boxRun.requestSpawn();spawn.isPresent();spawn=boxRun.requestSpawn()){
+            var mob=UUID.randomUUID();
+            test.assertTrue(boxRun.confirmSpawn(spawn.orElseThrow(),mob)&&boxRun.death(mob,spawn.orElseThrow().token(),id),"Mystery wave setup failed");
+        }
+        boxRun.presence(id,true,true);
+        level.setBlockAndUpdate(mystery,Blocks.GOLD_BLOCK.defaultBlockState());
+        for(int i=1;i<=2;i++){
+            level.setBlockAndUpdate(mystery.north(i),Blocks.AIR.defaultBlockState());
+            level.setBlockAndUpdate(mystery.north(i).above(),Blocks.AIR.defaultBlockState());
+        }
+        player.setPos(mystery.getX()+.5,mystery.getY(),mystery.getZ()-1.5);
+        test.assertTrue(boxInteractions.use(id,access,300)==ok&&boxRun.view(id).points()==50,"Mystery draw payment");
+        var selected=boxRun.commerce().mystery(id).orElseThrow().offer();
+        boxRun.tick();
+        test.assertTrue(boxInteractions.use(id,access,300)==fr.reapxr.games.zombies.ZombieCommerce.Status.WAITING,"Claim before draw delay");
+        for(int i=1;i<40;i++)boxRun.tick();
+        test.assertTrue(boxInteractions.use(id,access,300)==fr.reapxr.games.zombies.ZombieCommerce.Status.FAILED
+            &&boxRun.commerce().mystery(id).isPresent()&&boxRun.view(id).points()==50,"Full inventory lost mystery prize");
+        inventory.setItem(2,ItemStack.EMPTY);boxRun.tick();
+        test.assertTrue(boxInteractions.use(id,access,300)==ok&&boxRun.commerce().mystery(id).isEmpty()
+            &&IGun.getIGunOrNull(inventory.getItem(2)).getGunId(inventory.getItem(2)).toString().equals(selected.taczId())
+            &&boxRun.view(id).points()==50,"Mystery prize delivery failed");
+        boxRun.tick();level.setBlockAndUpdate(mystery,Blocks.AIR.defaultBlockState());
+        test.assertTrue(!boxInteractions.authorize(id,access,300),"Removed mystery machine still authorized");
         test.succeed();
     }
 }

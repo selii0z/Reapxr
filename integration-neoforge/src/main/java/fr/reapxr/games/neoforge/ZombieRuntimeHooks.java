@@ -55,6 +55,20 @@ public final class ZombieRuntimeHooks implements ZombieShopPayloads.ServerEndpoi
     @Override public Optional<byte[]> receive(ServerPlayer p,Object connection,byte[] bytes)throws IOException{
         if(!current(p)||connection!=p.connection)return Optional.empty();var request=ZombieShopProtocol.request(bytes);var s=runtime(p.getServer()).session(p.getUUID()).orElse(null);if(s==null)return Optional.empty();var reply=s.buy(p.getUUID(),connection,request);return reply.isPresent()?Optional.of(ZombieShopProtocol.encode(reply.orElseThrow())):Optional.empty();
     }
+    /** Only the registered physical machine event may invoke this entry point.
+     * Session interaction checks ownership, block, range and line of sight again. */
+    void useMystery(ServerPlayer p){
+        if(!current(p))return;
+        var s=runtime(p.getServer()).session(p.getUUID()).orElse(null);if(s==null)return;
+        var status=s.use(p.getUUID(),ZombieCommerce.Access.MACHINE,300);
+        p.displayClientMessage(Component.literal(switch(status){
+            case OK->"Boîte mystère : tirage lancé ou arme récupérée. Recliquez après 2 secondes pour récupérer votre arme.";
+            case WAITING->"Boîte mystère : tirage en cours…";
+            case UNAVAILABLE->"Boîte mystère : 950 points nécessaires ou aucune arme disponible.";
+            case FAILED->"Boîte mystère : libérez une place dans votre inventaire puis réessayez.";
+            case DENIED->"Boîte mystère : interaction indisponible.";
+        }),true);
+    }
     /** From the validated physical merchant interaction only, not a client-provided target. */
     public void openShop(ServerPlayer p)throws IOException{if(!current(p))return;var s=runtime(p.getServer()).session(p.getUUID()).orElse(null);if(s==null)return;var reply=s.openShop(p.getUUID(),p.connection);if(reply.isPresent())ZombieShopPayloads.open(p,reply.orElseThrow());}
 }
