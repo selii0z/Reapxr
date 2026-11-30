@@ -5,6 +5,10 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import java.io.IOException;
 import java.util.*;
 
@@ -132,6 +136,33 @@ final class MinecraftTrialBotBinding implements MinecraftBotWorld.Binding {
             var box=actor.getDimensions(Pose.STANDING).makeBoundingBox(dest.x(),dest.y(),dest.z());
             if(!MinecraftArenaSpawn.safe(level,map.bounds(),actor,box,dest.x(),dest.y(),dest.z()))continue;
             sites.add(new BotBrain.Site("patrol_"+index,BotBrain.SiteKind.PATROL,dest,true));
+        }
+        // In the training arena, offer a small set of real opaque cover positions
+        // only for a wounded actor. Never query the position of a hidden opponent.
+        var own=physical.get(actor.getUUID());
+        if(deathmatch&&own!=null&&own.health()*100L<own.maxHealth()*35L&&!enemies.isEmpty()){
+            var nearest=enemies.stream().min(Comparator.comparingDouble(e->here.distance(e.pos()))).orElseThrow();
+            var target=entities.entity(nearest.id(),false).orElse(null);
+            if(target!=null){
+                int cx=actor.blockPosition().getX(),cz=actor.blockPosition().getZ(),y=map.bounds().min().y()+1;
+                var candidates=new ArrayList<BotBrain.Pos>();
+                for(int dx=-8;dx<=8;dx+=2)for(int dz=-8;dz<=8;dz+=2){
+                    double x=cx+dx+.5,z=cz+dz+.5;
+                    var dest=new BotBrain.Pos(x,y,z);
+                    if(here.distance(dest)>2&&here.distance(dest)<=10)candidates.add(dest);
+                }
+                candidates.sort(Comparator.comparingDouble(here::distance));
+                int accepted=0,checked=0;
+                for(var dest:candidates){
+                    if(checked++>=48||accepted>=3)break;
+                    var box=actor.getDimensions(Pose.STANDING).makeBoundingBox(dest.x(),dest.y(),dest.z());
+                    if(!MinecraftArenaSpawn.safe(level,map.bounds(),actor,box,dest.x(),dest.y(),dest.z()))continue;
+                    var end=new Vec3(dest.x(),dest.y()+actor.getEyeHeight(),dest.z());
+                    if(level.clip(new ClipContext(target.getEyePosition(),end,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,actor)).getType()!=HitResult.Type.BLOCK)continue;
+                    sites.add(new BotBrain.Site("cover_"+(int)Math.floor(dest.x())+"_"+(int)Math.floor(dest.z()),BotBrain.SiteKind.COVER,dest,true));
+                    accepted++;
+                }
+            }
         }
         // Actual ammunition and busy state are filled by MinecraftBotWorld.observe.
         return Optional.of(new BotMatchRuntime.Senses(here,0,0,controller.royaleBusy(session,actor.getUUID()),false,enemies,allies,sites));

@@ -56,6 +56,7 @@ public final class BotBrain {
     private final Personality personality;private final Tuning tuning;private final RandomGenerator rng;
     private UUID tracking;private long acquiredAt,lastSeen=-1,lastTick=-1;private Pos lastKnown;
     private String patrolTarget;private long patrolUntil;
+    private Pos retreatDestination;private long retreatUntil;
     // Small bounded history prevents the nearest two points becoming a permanent loop.
     private final ArrayDeque<String> recentPatrol=new ArrayDeque<>();
     private void rememberPatrol(String id){
@@ -73,7 +74,7 @@ public final class BotBrain {
         return locked.isPresent()?locked:visible.stream().min(Comparator.comparingDouble(e->p.pos.distance(e.pos)));}
     public Decision decide(Perception p){
         if(p.tick<lastTick)throw new IllegalArgumentException("out of order perception");lastTick=p.tick;
-        if(p.life!=Life.ALIVE){tracking=null;lastKnown=null;lastSeen=-1;patrolTarget=null;recentPatrol.clear();return p.life==Life.DOWNED&&p.mode==Mode.ROYALE&&p.selfRevive&&!p.busy?action(Action.SELF_REVIVE,"self revive"):action(Action.WAIT,"inactive/downed");}
+        if(p.life!=Life.ALIVE){tracking=null;lastKnown=null;lastSeen=-1;patrolTarget=null;recentPatrol.clear();retreatDestination=null;retreatUntil=0;return p.life==Life.DOWNED&&p.mode==Mode.ROYALE&&p.selfRevive&&!p.busy?action(Action.SELF_REVIVE,"self revive"):action(Action.WAIT,"inactive/downed");}
         var enemy=threat(p);if(enemy.isPresent()){
             Enemy e=enemy.get();if(!e.id.equals(tracking)||lastSeen<0||p.tick-lastSeen>20){tracking=e.id;acquiredAt=p.tick;}lastSeen=p.tick;lastKnown=e.pos;
         }else tracking=null;
@@ -83,7 +84,24 @@ public final class BotBrain {
                 var safeSite=closest(p,SiteKind.GAS_SAFE);return safeSite.map(s->site(s,p.pos)).orElseGet(()->action(Action.WAIT,"no validated safe route"));
             }
         }
-        if(p.hp*100L/p.maxHp<35||p.recentlyHit&&personality==Personality.PRUDENT){var cover=closest(p,SiteKind.COVER);if(cover.isPresent()&&p.pos.distance(cover.get().pos)>2)return site(cover.get(),p.pos);}
+        if(p.mode==Mode.DEATHMATCH&&retreatDestination!=null){
+            if(p.tick>=retreatUntil||p.hp*100L>=p.maxHp*60L){
+                retreatDestination=null;
+            }else if(enemy.isEmpty()){
+                if(p.pos.distance(retreatDestination)>2)return move(retreatDestination,"complete cover retreat");
+                if(!p.weaponBusy&&p.ammo<5&&p.reserve>0)return action(Action.RELOAD,"reload in cover");
+                return action(Action.WAIT,"recover in cover");
+            }
+        }
+        if(p.hp*100L/p.maxHp<35||p.recentlyHit&&personality==Personality.PRUDENT){
+            var cover=closest(p,SiteKind.COVER);
+            if(cover.isPresent()&&p.pos.distance(cover.get().pos)>2){
+                if(p.mode==Mode.DEATHMATCH&&retreatDestination==null){
+                    retreatDestination=cover.get().pos;retreatUntil=p.tick+100;
+                }
+                return site(cover.get(),p.pos);
+            }
+        }
         if(p.ammo==0&&p.reserve>0&&!p.weaponBusy)return action(Action.RELOAD,"empty magazine");
         if(p.mode==Mode.ROYALE){
             var down=p.allies.stream().filter(a->a.downed&&safe(p,a.pos)).min(Comparator.comparingDouble(a->p.pos.distance(a.pos)));

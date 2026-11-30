@@ -71,6 +71,17 @@ public final class BotBrainTest {
         ok(drawing.decide(new Perception(ID,14,Mode.DEATHMATCH,Life.ALIVE,O,100,100,0,0,30,60,false,false,false,target,List.of(),route,Optional.empty(),true)).action()!=FIRE);
         ok(drawing.decide(new Perception(ID,15,Mode.DEATHMATCH,Life.ALIVE,O,100,100,0,0,30,60,false,false,false,target,List.of(),route,Optional.empty(),false)).action()==FIRE);
         ok(drawing.decide(new Perception(ID,16,Mode.DEATHMATCH,Life.ALIVE,O,100,100,0,0,30,60,false,true,false,List.of(),List.of(),route,Optional.empty(),false)).action()==WAIT);
+        var retreat=brain(Personality.PRUDENT,BotDifficulty.NORMAL);var hurt=new Frame();
+        hurt.hp=25;hurt.enemies=List.of(new Enemy(ENEMY,FAR,true));
+        hurt.sites=List.of(site("shelter",COVER,new Pos(-6,0,0)));
+        ok(retreat.decide(hurt.get()).site().orElseThrow().equals("shelter"));
+        hurt.t=5;hurt.enemies=List.of();hurt.sites=List.of();
+        ok(retreat.decide(hurt.get()).destination().orElseThrow().equals(new Pos(-6,0,0)));
+        hurt.t=15;hurt.pos=new Pos(-6,0,0);
+        ok(retreat.decide(hurt.get()).action()==WAIT);
+        hurt.t=16;hurt.ammo=2;ok(retreat.decide(hurt.get()).action()==RELOAD);
+        hurt.t=17;hurt.hp=65;hurt.ammo=30;hurt.sites=List.of(site("return",PATROL,O));
+        ok(retreat.decide(hurt.get()).site().orElseThrow().equals("return"));
         Frame f=new Frame();f.allies=List.of(new Ally(ALLY,NEAR,false));f.enemies=List.of(new Enemy(ALLY,NEAR,true));reject(f::get);f.enemies=List.of();f.allies=List.of();
         f.ammo=0;ok(brain(Personality.PRUDENT,BotDifficulty.NORMAL).decide(f.get()).action()==RELOAD);
         f.ammo=30;f.hp=20;f.sites=List.of(site("cover",COVER,FAR));ok(brain(Personality.AGGRESSIF,BotDifficulty.NORMAL).decide(f.get()).site().orElseThrow().equals("cover"));
