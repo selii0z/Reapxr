@@ -66,7 +66,7 @@ public final class DeathmatchGameplayTests {
         MilitaryBotEntity bot;
         net.minecraft.world.phys.Vec3 startPos;
         int magazine,steps,initialDeaths;
-        boolean moved,shot,hit,dead,respawned,registered,closed;
+        boolean moved,shot,hit,dead,respawned,registered,closed,duel;
         Trial(GameTestHelper test,ServerLevel level,ArenaDefinition map,java.nio.file.Path root,GeneratedPvpWorkspace workspace)throws IOException{
             this.test=test;this.level=level;this.map=map;this.workspace=workspace;
             player=InventoryTests.connectedPlayer(test,"ReapxrRealCombat");
@@ -115,23 +115,38 @@ public final class DeathmatchGameplayTests {
                             next();return;
                         }
                         if(!bot.militaryActive())throw new IOException("Bot did not become active");
+                        // Isolate patrol from combat: put opponents on opposite sides
+                        // of the existing full-height cover at x = map.min.x + 8.
+                        var p=map.spawns().getFirst();
+                        bot.moveTo(p.x()+.5,p.y(),p.z()+.5,0,0);
+                        bot.getNavigation().stop();
+                        if(!player.teleportTo(level,p.x()+7.5,p.y(),p.z()+.5,Set.of(),0,0))
+                            throw new IOException("Could not place hidden patrol target");
+                        if(bot.hasLineOfSight(player))throw new IOException("Patrol fixture has no cover");
                         startPos=bot.position();
                         magazine=TaCZBotWeapons.ammo(bot).magazine();
                         if(magazine<=0)throw new IOException("Empty initial bot magazine");
                         initialDeaths=controller.hud(id).orElseThrow().view().deaths();
                     }
-                    if(steps<=65&&bot.position().distanceToSqr(startPos)>1)moved=true;
-                    // At first exercise natural patrol movement, then set a deterministic,
-                    // unobstructed close-range encounter in the existing spawn lane.
-                    if(steps==65){
+                    // Only count actual movement after setup and before any duel teleport.
+                    if(!duel&&bot.position().distanceToSqr(startPos)>1)moved=true;
+                    if(!duel&&steps>=120&&!moved)
+                        throw new IOException("Patrol failed: position="+bot.position()+", LOS="+bot.hasLineOfSight(player)
+                            +", navigation done="+bot.getNavigation().isDone()+", ammo="+TaCZBotWeapons.ammo(bot));
+                    // As soon as genuine patrol movement has been proven, exercise an
+                    // unobstructed encounter. Do not demand movement while already firing.
+                    if(!duel&&moved){
                         var p=map.spawns().getFirst();
                         bot.moveTo(p.x()+.5,p.y(),p.z()+.5,0,0);
                         bot.getNavigation().stop();
                         if(!player.teleportTo(level,p.x()+.5,p.y(),p.z()+4.5,Set.of(),0,0))
                             throw new IOException("Could not place native combat target");
                         magazine=TaCZBotWeapons.ammo(bot).magazine();
+                        if(player.isSpectator())throw new IOException("Player died during isolated patrol setup");
+                        initialDeaths=controller.hud(id).orElseThrow().view().deaths();
+                        duel=true;
                     }
-                    if(steps>65){
+                    if(duel){
                         var view=controller.hud(id).orElseThrow().view();
                         if(TaCZBotWeapons.ammo(bot).magazine()<magazine)shot=true;
                         if(view.health()<view.maxHealth()||view.deaths()>initialDeaths)hit=true;

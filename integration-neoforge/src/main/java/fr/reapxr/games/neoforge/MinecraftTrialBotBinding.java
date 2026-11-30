@@ -111,10 +111,24 @@ final class MinecraftTrialBotBinding implements MinecraftBotWorld.Binding {
         }
         var starts=map.spawns();
         int offset=Math.floorMod(actor.getUUID().hashCode()+(int)(tick/200),starts.size());
-        for(int i=0;i<starts.size()&&sites.size()<6;i++){
-            int index=(offset+i)%starts.size();var p=starts.get(index);
+        var order=new ArrayList<Integer>();
+        for(int i=0;i<starts.size();i++)order.add((offset+i)%starts.size());
+        boolean deathmatch=map.variants().contains(MapRotation.Variant.INDIVIDUAL);
+        if(deathmatch){
+            // Local connected lanes offer short patrol hops rather than a random
+            // strip on the opposite side of the arena. Stable sort preserves
+            // the actor-specific tie order; the brain retains its chosen site.
+            order.sort(Comparator.comparingDouble(i->{
+                var p=starts.get(i);
+                return here.horizontal(new BotBrain.Pos(p.x()+.5,p.y(),p.z()+.5));
+            }));
+        }
+        int limit=deathmatch?12:6;
+        for(int index:order){
+            if(sites.size()>=limit)break;
+            var p=starts.get(index);
             var dest=new BotBrain.Pos(p.x()+.5,p.y(),p.z()+.5);
-            if(here.distance(dest)<5)continue;
+            if(here.distance(dest)<(deathmatch?2:5))continue;
             var box=actor.getDimensions(Pose.STANDING).makeBoundingBox(dest.x(),dest.y(),dest.z());
             if(!MinecraftArenaSpawn.safe(level,map.bounds(),actor,box,dest.x(),dest.y(),dest.z()))continue;
             sites.add(new BotBrain.Site("patrol_"+index,BotBrain.SiteKind.PATROL,dest,true));
