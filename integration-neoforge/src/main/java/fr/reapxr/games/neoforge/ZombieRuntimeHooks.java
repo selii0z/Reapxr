@@ -57,10 +57,21 @@ public final class ZombieRuntimeHooks implements ZombieShopPayloads.ServerEndpoi
     }
     /** Only the registered physical machine event may invoke this entry point.
      * Session interaction checks ownership, block, range and line of sight again. */
-    void useMystery(ServerPlayer p){
+    void useMachine(ServerPlayer p,int machine){
         if(!current(p))return;
         var s=runtime(p.getServer()).session(p.getUUID()).orElse(null);if(s==null)return;
-        var status=s.use(p.getUUID(),ZombieCommerce.Access.MACHINE,300);
+        var status=s.use(p.getUUID(),ZombieCommerce.Access.MACHINE,machine);
+        if(machine!=300){
+            var perk=ZombieRules.PERKS.stream().filter(k->k.id()==machine).findFirst().orElse(null);
+            if(perk==null)return;
+            p.displayClientMessage(Component.literal(perk.name()+" : "+switch(status){
+                case OK->perk.description();
+                case UNAVAILABLE->"vague "+perk.wave()+", "+perk.price()+" points, achat unique par partie.";
+                case DENIED->"interaction indisponible.";
+                default->"achat impossible.";
+            }),true);
+            return;
+        }
         p.displayClientMessage(Component.literal(switch(status){
             case OK->"Boîte mystère : tirage lancé ou arme récupérée. Recliquez après 2 secondes pour récupérer votre arme.";
             case WAITING->"Boîte mystère : tirage en cours…";

@@ -30,7 +30,10 @@ public final class ZombieShopTests {
         var id = player.getUUID();
         var session = UUID.randomUUID();
         var mystery=counter.offset(3,0,0);
-        var shop = new ZombieMinecraftShop(level,counter,Blocks.EMERALD_BLOCK,mystery,Blocks.GOLD_BLOCK);
+        var regen=counter.offset(-3,0,0);
+        var shop = new ZombieMinecraftShop(level,counter,Blocks.EMERALD_BLOCK,java.util.Map.of(
+            300,new ZombieMinecraftShop.Machine(mystery,Blocks.GOLD_BLOCK),
+            402,new ZombieMinecraftShop.Machine(regen,Blocks.COPPER_BLOCK)));
         var run = new ZombieRun(List.of(id), 0, true, 1);
         var interactions = new ZombieInteractions(session, level.dimension().location().toString(),
                 run, shop.bind(session, p -> p == player));
@@ -123,6 +126,40 @@ public final class ZombieShopTests {
             &&boxRun.view(id).points()==50,"Mystery prize delivery failed");
         boxRun.tick();level.setBlockAndUpdate(mystery,Blocks.AIR.defaultBlockState());
         test.assertTrue(!boxInteractions.authorize(id,access,300),"Removed mystery machine still authorized");
+        // Buy regeneration after two waves, then verify actual healing projection.
+        var perkRun=new ZombieRun(List.of(id),0,true,17);
+        var perkSession=UUID.randomUUID();
+        var perkInteractions=new ZombieInteractions(perkSession,level.dimension().location().toString(),
+            perkRun,shop.bind(perkSession,p->p==player));
+        for(int wave=1;wave<=2;wave++){
+            perkRun.presence(id,true,false);
+            test.assertTrue(perkRun.begin()&&perkRun.activateDouble(id),"Perk wave setup failed");
+            for(var spawn=perkRun.requestSpawn();spawn.isPresent();spawn=perkRun.requestSpawn()){
+                var mob=UUID.randomUUID();
+                test.assertTrue(perkRun.confirmSpawn(spawn.orElseThrow(),mob)&&perkRun.death(mob,spawn.orElseThrow().token(),id),"Perk wave kill failed");
+            }
+            for(int i=0;i<100;i++)perkRun.tick();
+        }
+        perkRun.presence(id,true,true);
+        level.setBlockAndUpdate(regen,Blocks.COPPER_BLOCK.defaultBlockState());
+        for(int i=1;i<=2;i++){
+            level.setBlockAndUpdate(regen.north(i),Blocks.AIR.defaultBlockState());
+            level.setBlockAndUpdate(regen.north(i).above(),Blocks.AIR.defaultBlockState());
+        }
+        player.setPos(regen.getX()+.5,regen.getY(),regen.getZ()-1.5);
+        long balance=perkRun.view(id).points();
+        test.assertTrue(perkInteractions.use(id,access,402)==ok&&perkRun.view(id).points()==balance-1500
+            &&perkRun.commerce().perks(id).contains(402),"Regeneration purchase failed");
+        perkRun.tick();
+        test.assertTrue(perkInteractions.use(id,access,402)==fr.reapxr.games.zombies.ZombieCommerce.Status.UNAVAILABLE
+            &&perkRun.view(id).points()==balance-1500,"Duplicate perk charged");
+        var effects=new fr.reapxr.games.neoforge.ZombieMinecraftEffects(
+            new fr.reapxr.games.zombies.ZombieEffects(perkRun,perkSession,level.dimension().location().toString()),perkSession);
+        perkRun.presence(id,true,false);test.assertTrue(perkRun.begin(),"Perk combat setup failed");
+        player.setHealth(10);effects.tick(player,100);
+        test.assertTrue(player.getHealth()==11,"Purchased regeneration not projected");
+        effects.tick(player,100);test.assertTrue(player.getHealth()==11,"Regeneration applied twice");
+        effects.clear(player);
         test.succeed();
     }
 }

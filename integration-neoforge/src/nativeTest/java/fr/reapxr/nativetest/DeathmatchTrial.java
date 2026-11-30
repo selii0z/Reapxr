@@ -104,7 +104,7 @@ public final class DeathmatchTrial {
             });
             var damage=new ZombieMinecraftDamage(zombies,authority,life);
             var profiles=new ZombieProfileLifecycle(store,progress,new ZombieProgress(progress,root.resolve("records")));
-            var shop=new ZombieMinecraftShop(level,TrialZombieTerrain.counter(ZOMBIE_OFFSET),Blocks.EMERALD_BLOCK,TrialZombieTerrain.mystery(ZOMBIE_OFFSET),Blocks.GOLD_BLOCK);
+            var shop=new ZombieMinecraftShop(level,TrialZombieTerrain.counter(ZOMBIE_OFFSET),Blocks.EMERALD_BLOCK,TrialZombieTerrain.machines(ZOMBIE_OFFSET));
             zombieFactory=new ZombieNativeFactory(level,zombiePlan,new ZombieRecovery(snapshots),slots,profiles,bus,
                 ()->ready&&runtime.ready(),id->shop.bind(id,p->zombieFactory.owns(p,id)),
                 new ZombieMinecraftCombat.Authority(){
