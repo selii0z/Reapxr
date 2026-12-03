@@ -131,4 +131,35 @@ public final class ZombieMinecraftCombat implements ZombieCombat.Port {
     private void experience(LivingExperienceDropEvent event){if(spawns.identify(event.getEntity()).isPresent())event.setDroppedExperience(0);}
     @Override public void visual(Position p){if(enabled)level.sendParticles(ParticleTypes.EXPLOSION,p.x(),p.y()+1,p.z(),1,0,0,0,0);}
     @Override public void blast(UUID id,Position origin,float damage){var p=fighter(id);if(p!=null&&damage==ZombieCombat.BLAST_DAMAGE&&position(p).filter(v->ZombieCombat.blastRange(origin,v)).isPresent())authority.blast(p,session,origin,damage);}
+    /** Physical power pickups share the existing server-owned fighter and spawn registry. */
+    @Override public Optional<ZombiePowerEffects.Port> powerPort(){
+        if(!enabled||!level.getServer().isSameThread())return Optional.empty();
+        return Optional.of(new ZombieNativePowerEffects(session,level,new ZombieNativePowerEffects.Registry(){
+            public Optional<ServerPlayer> fighter(UUID id,UUID player){
+                return session.equals(id)?Optional.ofNullable(ZombieMinecraftCombat.this.fighter(player)):Optional.empty();
+            }
+            public Optional<LivingEntity> zombie(UUID id,UUID entity,long token){
+                return session.equals(id)?spawns.zombie(id,entity,token):Optional.empty();
+            }
+        }));
+    }
+    @Override public boolean powerVisible(UUID id,Position origin){
+        var p=fighter(id);if(p==null)return false;
+        var target=new net.minecraft.world.phys.Vec3(origin.x(),origin.y()+.5,origin.z());
+        var context=new net.minecraft.world.level.ClipContext(p.getEyePosition(),target,
+                net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                net.minecraft.world.level.ClipContext.Fluid.NONE,p);
+        return level.clip(context).getType()==net.minecraft.world.phys.HitResult.Type.MISS;
+    }
+    /** Transient particles only: no ItemEntity, collectible item or persistent state in the world. */
+    @Override public void powerVisual(ZombieRules.Power power,Position origin){
+        if(!enabled||!level.getServer().isSameThread())return;
+        var particle=switch(power){
+            case DOUBLE -> ParticleTypes.HAPPY_VILLAGER;
+            case INSTA -> ParticleTypes.CRIT;
+            case AMMO -> ParticleTypes.ENCHANT;
+            case NUKE -> ParticleTypes.FLAME;
+        };
+        level.sendParticles(particle,origin.x(),origin.y()+.5,origin.z(),6,.2,.3,.2,0);
+    }
 }

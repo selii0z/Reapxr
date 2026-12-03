@@ -1,0 +1,45 @@
+name: REAPXR validation (Java 21 / NeoForge)
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  java:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Java core regression (complete checkout)
+        run: bash test.sh
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test build validator
+        run: python3 integration-neoforge/test-build-native.py
+      - name: Compile against pinned NeoForge and TaCZ
+        run: |
+          chmod +x integration-neoforge/gradlew
+          python3 integration-neoforge/build-native.py
+      - name: Native dedicated-server GameTests (Curios included)
+        working-directory: integration-neoforge
+        run: |
+          ./gradlew --no-daemon runGameTestServer -Pneo_version=21.1.249 -Ptacz_jar="$PWD/.gradle/reapxr/tacz-neoforge-1.21.1-1.2.0.jar"
